@@ -361,25 +361,35 @@ final class PaintWindowController: NSWindowController {
     @objc func saveFile() {
         if let url = paintDocument.fileURL {
             do {
-                if url.pathExtension.lowercased() == ImageCodec.projectExtension {
-                    try ProjectFile.save(paintDocument.model, to: url)
-                } else {
-                    try ImageCodec.export(model: paintDocument.model, to: url)
-                }
-                paintDocument.markSaved(at: url)
-                syncFromDocument()
+                try saveCurrentDocument(to: url, markSaved: true)
             } catch {
                 PaintDialogs.showError(error)
             }
         } else {
-            saveProjectAs()
+            saveAsFile()
         }
     }
+
+    @objc func saveAsFile() {
+        saveUsingPanel(
+            allowedTypes: allSavableTypes(),
+            defaultExtension: "png",
+            markSaved: true
+        )
+    }
+
+    @objc func saveAsPNG() { saveImageAs(fileExtension: "png", type: .png, markSaved: true) }
+    @objc func saveAsJPEG() { saveImageAs(fileExtension: "jpg", type: .jpeg, markSaved: true) }
+    @objc func saveAsBMP() { saveImageAs(fileExtension: "bmp", type: .bmp, markSaved: true) }
+    @objc func saveAsGIF() { saveImageAs(fileExtension: "gif", type: .gif, markSaved: true) }
+    @objc func saveAsTIFF() { saveImageAs(fileExtension: "tiff", type: .tiff, markSaved: true) }
 
     @objc func saveProjectAs() {
         let panel = NSSavePanel()
         panel.allowedContentTypes = [projectType()]
-        panel.nameFieldStringValue = "Untitled.\(ImageCodec.projectExtension)"
+        panel.nameFieldStringValue = defaultSaveName(withExtension: ImageCodec.projectExtension)
+        panel.canSelectHiddenExtension = true
+        panel.isExtensionHidden = false
         guard panel.runModal() == .OK, let url = panel.url else { return }
         do {
             try ProjectFile.save(paintDocument.model, to: url)
@@ -391,17 +401,29 @@ final class PaintWindowController: NSWindowController {
     }
 
     @objc func exportFile() {
-        let panel = NSSavePanel()
-        panel.allowedContentTypes = allowedExportTypes()
-        panel.nameFieldStringValue = "Untitled.png"
-        guard panel.runModal() == .OK, let url = panel.url else { return }
-        do {
-            try ImageCodec.export(model: paintDocument.model, to: url)
-            paintDocument.markSaved(at: url)
-            syncFromDocument()
-        } catch {
-            PaintDialogs.showError(error)
-        }
+        saveUsingPanel(
+            allowedTypes: allowedExportTypes(),
+            defaultExtension: "png",
+            markSaved: false
+        )
+    }
+
+    @objc func exportPNG() { saveImageAs(fileExtension: "png", type: .png, markSaved: false) }
+    @objc func exportJPEG() { saveImageAs(fileExtension: "jpg", type: .jpeg, markSaved: false) }
+    @objc func exportBMP() { saveImageAs(fileExtension: "bmp", type: .bmp, markSaved: false) }
+    @objc func exportGIF() { saveImageAs(fileExtension: "gif", type: .gif, markSaved: false) }
+    @objc func exportTIFF() { saveImageAs(fileExtension: "tiff", type: .tiff, markSaved: false) }
+
+    @objc func pageSetup() {
+        NSPageLayout().runModal()
+    }
+
+    @objc func printImage() {
+        let image = paintDocument.model.composite().nsImage()
+        let imageView = NSImageView(frame: CGRect(x: 0, y: 0, width: paintDocument.model.width, height: paintDocument.model.height))
+        imageView.image = image
+        imageView.imageScaling = .scaleProportionallyUpOrDown
+        NSPrintOperation(view: imageView).run()
     }
 
     @objc func undo() { paintDocument.undo(); syncFromDocument() }
@@ -427,6 +449,21 @@ final class PaintWindowController: NSWindowController {
     @objc func paste() {
         guard let buffer = PaintPasteboard.readImage() else { return }
         mutate { $0.paste(buffer) }
+    }
+
+    @objc func pasteFromFile() {
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = allowedExportTypes()
+        panel.allowsMultipleSelection = false
+        panel.canChooseDirectories = false
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        do {
+            let imported = try ImageCodec.modelFromImage(at: url)
+            guard let buffer = imported.layers.first?.buffer else { return }
+            mutate { $0.paste(buffer) }
+        } catch {
+            PaintDialogs.showError(error)
+        }
     }
 
     @objc func deleteSelection() {
@@ -478,6 +515,7 @@ final class PaintWindowController: NSWindowController {
 
     @objc func toggleGrid() { canvasView.showGrid.toggle() }
     @objc func toggleRulers() { canvasView.showRulers.toggle() }
+    @objc func toggleStatusBar() { statusLabel.isHidden.toggle() }
     @objc func toggleToolbar() { toolbar.isHidden.toggle() }
 
     @objc func addLayer() { mutate { $0.addLayer() } }
@@ -486,6 +524,11 @@ final class PaintWindowController: NSWindowController {
     @objc func mergeLayerDown() { mutate { $0.mergeLayerDown() } }
     @objc func moveLayerUp() { mutate { $0.moveLayerUp() } }
     @objc func moveLayerDown() { mutate { $0.moveLayerDown() } }
+
+    func selectTool(_ tool: PaintTool) {
+        setSettings { $0.tool = tool }
+        syncControlsFromDocument()
+    }
 
     @objc private func toggleLayerVisibility(_ sender: NSButton) {
         mutate { $0.toggleLayerVisibility(index: sender.tag) }
@@ -553,7 +596,46 @@ final class PaintWindowController: NSWindowController {
         syncFromDocument(updateCanvas: false)
     }
 
+    private func saveCurrentDocument(to url: URL, markSaved: Bool) throws {
+        if url.pathExtension.lowercased() == ImageCodec.projectExtension {
+            try ProjectFile.save(paintDocument.model, to: url)
+        } else {
+            try ImageCodec.export(model: paintDocument.model, to: url)
+        }
+        if markSaved {
+            paintDocument.markSaved(at: url)
+        }
+        syncFromDocument()
+    }
+
+    private func saveUsingPanel(allowedTypes: [UTType], defaultExtension: String, markSaved: Bool) {
+        let panel = NSSavePanel()
+        panel.allowedContentTypes = allowedTypes
+        panel.nameFieldStringValue = defaultSaveName(withExtension: defaultExtension)
+        panel.canSelectHiddenExtension = true
+        panel.isExtensionHidden = false
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        do {
+            try saveCurrentDocument(to: url, markSaved: markSaved)
+        } catch {
+            PaintDialogs.showError(error)
+        }
+    }
+
+    private func saveImageAs(fileExtension: String, type: UTType, markSaved: Bool) {
+        saveUsingPanel(allowedTypes: [type], defaultExtension: fileExtension, markSaved: markSaved)
+    }
+
+    private func defaultSaveName(withExtension fileExtension: String) -> String {
+        let baseName = paintDocument.fileURL?.deletingPathExtension().lastPathComponent ?? "Untitled"
+        return "\(baseName).\(fileExtension)"
+    }
+
     private func allowedOpenTypes() -> [UTType] {
+        allowedExportTypes() + [projectType()]
+    }
+
+    private func allSavableTypes() -> [UTType] {
         allowedExportTypes() + [projectType()]
     }
 
