@@ -227,7 +227,14 @@ public struct PixelBuffer: Equatable, Sendable {
     }
 
     private func deterministicHash(step: Int, index: Int) -> Int {
-        var value = UInt64(step &* 1_103_515_245 &+ index &* 12_345 &+ width &* 97 &+ height &* 131)
+        let stepComponent = UInt64(bitPattern: Int64(step &* 1_103_515_245))
+        let indexComponent = UInt64(bitPattern: Int64(index &* 12_345))
+        let widthComponent = UInt64(bitPattern: Int64(width &* 97))
+        let heightComponent = UInt64(bitPattern: Int64(height &* 131))
+        var value = stepComponent
+        value &+= indexComponent
+        value &+= widthComponent
+        value &+= heightComponent
         value ^= value >> 13
         value &*= 0x5bd1e995
         value ^= value >> 15
