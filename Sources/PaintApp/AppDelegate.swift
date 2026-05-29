@@ -102,6 +102,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         menu.addItem(menuItem("Paste From File...", #selector(pasteFromFile), ""))
         menu.addItem(menuItem("Delete Selection", #selector(deleteSelection), "\u{8}"))
         menu.addItem(menuItem("Select All", #selector(selectAll), "a"))
+        menu.addItem(menuItem("Transparent Selection", #selector(toggleTransparentSelection), ""))
         item.submenu = menu
         return item
     }
@@ -116,6 +117,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         menu.addItem(.separator())
         menu.addItem(menuItem("Gridlines", #selector(toggleGrid), "g"))
         menu.addItem(menuItem("Rulers", #selector(toggleRulers), "r"))
+        menu.addItem(menuItem("Toolbar", #selector(toggleToolbar), ""))
         menu.addItem(menuItem("Status Bar", #selector(toggleStatusBar), ""))
         item.submenu = menu
         return item
@@ -166,6 +168,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         menu.addItem(menuItem("Fill With Color", #selector(fillTool), ""))
         menu.addItem(menuItem("Color Picker", #selector(colorPickerTool), ""))
         menu.addItem(menuItem("Text", #selector(textTool), ""))
+        menu.addItem(menuItem("Text Settings...", #selector(textSettings), ""))
         menu.addItem(menuItem("Magnifier", #selector(magnifierTool), ""))
         menu.addItem(.separator())
         menu.addItem(shapesMenu())
@@ -205,6 +208,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let menu = NSMenu(title: "Layers")
         menu.addItem(menuItem("New Layer", #selector(addLayer), ""))
         menu.addItem(menuItem("Duplicate Layer", #selector(duplicateLayer), ""))
+        menu.addItem(menuItem("Rename Layer...", #selector(renameLayer), ""))
         menu.addItem(menuItem("Delete Layer", #selector(deleteLayer), ""))
         menu.addItem(menuItem("Merge Down", #selector(mergeLayerDown), ""))
         menu.addItem(.separator())
@@ -247,6 +251,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     @objc private func pasteFromFile() { windowController?.pasteFromFile() }
     @objc private func deleteSelection() { windowController?.deleteSelection() }
     @objc private func selectAll() { windowController?.selectAllCanvas() }
+    @objc private func toggleTransparentSelection() { windowController?.toggleTransparentSelection() }
     @objc private func crop() { windowController?.crop() }
     @objc private func resizeAndSkew() { windowController?.resizeAndSkew() }
     @objc private func imageProperties() { windowController?.imageProperties() }
@@ -261,9 +266,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     @objc private func fitToWindow() { windowController?.fitToWindow() }
     @objc private func toggleGrid() { windowController?.toggleGrid() }
     @objc private func toggleRulers() { windowController?.toggleRulers() }
+    @objc private func toggleToolbar() { windowController?.toggleToolbar() }
     @objc private func toggleStatusBar() { windowController?.toggleStatusBar() }
     @objc private func addLayer() { windowController?.addLayer() }
     @objc private func duplicateLayer() { windowController?.duplicateLayer() }
+    @objc private func renameLayer() { windowController?.renameLayer() }
     @objc private func deleteLayer() { windowController?.deleteLayer() }
     @objc private func mergeLayerDown() { windowController?.mergeLayerDown() }
     @objc private func moveLayerUp() { windowController?.moveLayerUp() }
@@ -276,6 +283,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     @objc private func fillTool() { windowController?.selectTool(.fill) }
     @objc private func colorPickerTool() { windowController?.selectTool(.colorPicker) }
     @objc private func textTool() { windowController?.selectTool(.text) }
+    @objc private func textSettings() { windowController?.textSettings() }
     @objc private func magnifierTool() { windowController?.selectTool(.magnifier) }
     @objc private func lineTool() { windowController?.selectTool(.line) }
     @objc private func curveTool() { windowController?.selectTool(.curve) }

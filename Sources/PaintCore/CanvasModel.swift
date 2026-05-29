@@ -61,14 +61,14 @@ public struct CanvasModel: Equatable, Sendable {
         guard let selection else {
             return activeLayer.buffer
         }
-        return activeLayer.buffer.cropped(to: selection.bounds)
+        return maskedSelectionImage(from: activeLayer.buffer, selection: selection)
     }
 
     public func visibleSelectionImage() -> PixelBuffer {
         guard let selection else {
             return composite()
         }
-        return composite().cropped(to: selection.bounds)
+        return maskedSelectionImage(from: composite(), selection: selection)
     }
 
     public mutating func cutSelection(copyVisible: Bool = false) -> PixelBuffer? {
@@ -95,14 +95,36 @@ public struct CanvasModel: Equatable, Sendable {
         selection = SelectionModel(
             mask: SelectionMask(bounds: CanvasRect(x: x, y: y, width: buffer.width, height: buffer.height)),
             floatingBuffer: buffer,
-            transparentSelection: false,
+            transparentSelection: settings.transparentSelection,
             transparentColor: settings.secondaryColor
         )
     }
 
     public mutating func select(rect: CanvasRect) {
         commitFloatingSelection()
-        selection = SelectionModel(mask: SelectionMask(bounds: rect.intersection(canvasBounds)))
+        selection = SelectionModel(
+            mask: SelectionMask(bounds: rect.intersection(canvasBounds)),
+            transparentSelection: settings.transparentSelection,
+            transparentColor: settings.secondaryColor
+        )
+    }
+
+    public mutating func select(mask: SelectionMask) {
+        commitFloatingSelection()
+        let bounds = mask.bounds.intersection(canvasBounds)
+        guard !bounds.isEmpty else {
+            selection = nil
+            return
+        }
+        var clippedMask = mask
+        if clippedMask.bounds != bounds {
+            clippedMask = SelectionMask(bounds: bounds)
+        }
+        selection = SelectionModel(
+            mask: clippedMask,
+            transparentSelection: settings.transparentSelection,
+            transparentColor: settings.secondaryColor
+        )
     }
 
     public mutating func selectAll() {
@@ -279,6 +301,19 @@ public struct CanvasModel: Equatable, Sendable {
         for i in layers.indices {
             layers[i].buffer = transformed[i]
         }
+    }
+
+    private func maskedSelectionImage(from source: PixelBuffer, selection: SelectionModel) -> PixelBuffer {
+        var output = source.cropped(to: selection.bounds)
+        guard let alpha = selection.mask.alpha else { return output }
+        for y in 0..<output.height {
+            for x in 0..<output.width {
+                let index = y * output.width + x
+                guard index < alpha.count, alpha[index] == 0 else { continue }
+                output.setColor(.clear, x: x, y: y)
+            }
+        }
+        return output
     }
 }
 

@@ -24,13 +24,19 @@ final class PaintCanvasView: NSView {
     var onTextRequested: ((CanvasRect) -> Void)?
     var onZoomRequested: ((CGFloat) -> Void)?
     var onStatusChanged: ((String) -> Void)?
+    var onCutRequested: (() -> Void)?
+    var onCopyRequested: (() -> Void)?
+    var onPasteRequested: (() -> Void)?
+    var onDeleteRequested: (() -> Void)?
+    var onCropRequested: (() -> Void)?
 
     private enum DragMode {
         case none
         case drawing(last: CGPoint)
         case shape(start: CGPoint, current: CGPoint)
-        case selecting(start: CGPoint, current: CGPoint)
+        case selecting(start: CGPoint, current: CGPoint, freeform: [CGPoint]?)
         case movingSelection(start: CGPoint, original: CanvasRect)
+        case resizingSelection(start: CGPoint, original: CanvasRect, handle: CanvasResizeHandle, floating: PixelBuffer?)
         case resizingCanvas(start: CGPoint, originalWidth: Int, originalHeight: Int, handle: CanvasResizeHandle)
     }
 
@@ -71,6 +77,11 @@ final class PaintCanvasView: NSView {
     override func resetCursorRects() {
         super.resetCursorRects()
         addCursorRect(bounds, cursor: cursorForTool())
+        if let selection = model.selection {
+            for (rect, handle) in selectionResizeHandles(for: scale(selection.bounds.cgRect)) {
+                addCursorRect(rect.insetBy(dx: -3, dy: -3), cursor: cursor(for: handle))
+            }
+        }
         for (rect, handle) in canvasResizeHandles(for: canvasRect) {
             addCursorRect(rect.insetBy(dx: -3, dy: -3), cursor: cursor(for: handle))
         }
@@ -84,6 +95,13 @@ final class PaintCanvasView: NSView {
         window?.makeFirstResponder(self)
         let point = canvasPoint(event)
         let tool = model.settings.tool
+
+        if let selection = model.selection,
+           let handle = selectionResizeHandle(atWindowPoint: event.locationInWindow) {
+            onOperationStarted?()
+            dragMode = .resizingSelection(start: point, original: selection.bounds, handle: handle, floating: selection.floatingBuffer)
+            return
+        }
 
         if let handle = canvasResizeHandle(atWindowPoint: event.locationInWindow) {
             onOperationStarted?()
@@ -112,9 +130,12 @@ final class PaintCanvasView: NSView {
             onZoomRequested?(zoom * (event.modifierFlags.contains(.option) ? 0.5 : 2))
         case .text:
             onTextRequested?(CanvasRect(x: Int(point.x), y: Int(point.y), width: 260, height: 90))
-        case .selectRect, .selectFreeform:
+        case .selectRect:
             onOperationStarted?()
-            dragMode = .selecting(start: point, current: point)
+            dragMode = .selecting(start: point, current: point, freeform: nil)
+        case .selectFreeform:
+            onOperationStarted?()
+            dragMode = .selecting(start: point, current: point, freeform: [point])
         case .pencil, .brush, .eraser:
             onOperationStarted?()
             model.drawLine(from: point, to: point)
@@ -139,8 +160,13 @@ final class PaintCanvasView: NSView {
         case .shape(let start, _):
             dragMode = .shape(start: start, current: point)
             needsDisplay = true
-        case .selecting(let start, _):
-            dragMode = .selecting(start: start, current: point)
+        case .selecting(let start, _, let freeform):
+            if var points = freeform {
+                points.append(point)
+                dragMode = .selecting(start: start, current: point, freeform: points)
+            } else {
+                dragMode = .selecting(start: start, current: point, freeform: nil)
+            }
             needsDisplay = true
         case .movingSelection(let start, let original):
             var next = original
@@ -149,6 +175,19 @@ final class PaintCanvasView: NSView {
             next.x = min(max(next.x, -next.width + 1), model.width - 1)
             next.y = min(max(next.y, -next.height + 1), model.height - 1)
             model.selection?.bounds = next
+            publishModel()
+        case .resizingSelection(let start, let original, let handle, let floating):
+            let dx = Int((rawPoint.x - start.x).rounded())
+            let dy = Int((rawPoint.y - start.y).rounded())
+            let next = resizedSelectionRect(original: original, dx: dx, dy: dy, handle: handle)
+            if floating != nil {
+                model.selection?.mask = SelectionMask(bounds: next)
+                model.selection?.floatingBuffer = floating?.resized(to: next.width, height: next.height)
+            } else if model.selection?.mask.alpha != nil {
+                model.selection?.mask = SelectionMask(bounds: next)
+            } else {
+                model.selection?.bounds = next
+            }
             publishModel()
         case .resizingCanvas(let start, let originalWidth, let originalHeight, let handle):
             let dx = Int((rawPoint.x - start.x).rounded())
@@ -183,10 +222,14 @@ final class PaintCanvasView: NSView {
         case .shape(let start, _):
             model.drawShape(tool: model.settings.tool, from: start, to: point)
             publishModel()
-        case .selecting(let start, _):
-            model.select(rect: CanvasRect.normalized(from: start, to: point))
+        case .selecting(let start, _, let freeform):
+            if let freeform {
+                model.select(mask: freeformMask(from: freeform + [point]))
+            } else {
+                model.select(rect: CanvasRect.normalized(from: start, to: point))
+            }
             publishModel()
-        case .drawing, .movingSelection, .resizingCanvas, .none:
+        case .drawing, .movingSelection, .resizingSelection, .resizingCanvas, .none:
             break
         }
         dragMode = .none
@@ -231,6 +274,17 @@ final class PaintCanvasView: NSView {
         model.paste(imported.layers[0].buffer, at: CanvasPoint(x: 20, y: 20))
         publishModel()
         return true
+    }
+
+    override func menu(for event: NSEvent) -> NSMenu? {
+        let menu = NSMenu()
+        menu.addItem(contextMenuItem("Cut", #selector(contextCut)))
+        menu.addItem(contextMenuItem("Copy", #selector(contextCopy)))
+        menu.addItem(contextMenuItem("Paste", #selector(contextPaste)))
+        menu.addItem(.separator())
+        menu.addItem(contextMenuItem("Delete Selection", #selector(contextDelete)))
+        menu.addItem(contextMenuItem("Crop", #selector(contextCrop)))
+        return menu
     }
 
     func setZoom(_ zoom: CGFloat) {
@@ -305,7 +359,18 @@ final class PaintCanvasView: NSView {
     }
 
     private func drawPreview() {
-        guard case let .shape(start, current) = dragMode, let context = NSGraphicsContext.current?.cgContext else { return }
+        switch dragMode {
+        case let .shape(start, current):
+            drawShapePreview(start: start, current: current)
+        case let .selecting(start, current, freeform):
+            drawSelectionPreview(start: start, current: current, freeform: freeform)
+        default:
+            break
+        }
+    }
+
+    private func drawShapePreview(start: CGPoint, current: CGPoint) {
+        guard let context = NSGraphicsContext.current?.cgContext else { return }
         let rect = CanvasRect.normalized(from: start, to: current)
         context.saveGState()
         context.scaleBy(x: zoom, y: zoom)
@@ -314,6 +379,23 @@ final class PaintCanvasView: NSView {
         context.addPath(ShapeFactory.path(for: model.settings.tool, in: rect))
         context.strokePath()
         context.restoreGState()
+    }
+
+    private func drawSelectionPreview(start: CGPoint, current: CGPoint, freeform: [CGPoint]?) {
+        NSColor.selectedControlColor.setStroke()
+        let path = NSBezierPath()
+        path.lineWidth = 1
+        path.setLineDash([4, 3], count: 2, phase: 0)
+        if let freeform, let first = freeform.first {
+            path.move(to: scaledPoint(first))
+            for point in freeform.dropFirst() {
+                path.line(to: scaledPoint(point))
+            }
+            path.line(to: scaledPoint(current))
+        } else {
+            path.appendRect(scale(CanvasRect.normalized(from: start, to: current).cgRect))
+        }
+        path.stroke()
     }
 
     private func drawCanvasHandles() {
@@ -347,6 +429,18 @@ final class PaintCanvasView: NSView {
         needsDisplay = true
     }
 
+    @objc private func contextCut() { onCutRequested?() }
+    @objc private func contextCopy() { onCopyRequested?() }
+    @objc private func contextPaste() { onPasteRequested?() }
+    @objc private func contextDelete() { onDeleteRequested?() }
+    @objc private func contextCrop() { onCropRequested?() }
+
+    private func contextMenuItem(_ title: String, _ action: Selector) -> NSMenuItem {
+        let item = NSMenuItem(title: title, action: action, keyEquivalent: "")
+        item.target = self
+        return item
+    }
+
     private func updateFrame() {
         frame.size = CGSize(width: CGFloat(model.width) * zoom, height: CGFloat(model.height) * zoom)
         superview?.needsLayout = true
@@ -359,6 +453,10 @@ final class PaintCanvasView: NSView {
 
     private func scale(_ rect: CGRect) -> CGRect {
         CGRect(x: rect.minX * zoom, y: rect.minY * zoom, width: rect.width * zoom, height: rect.height * zoom)
+    }
+
+    private func scaledPoint(_ point: CGPoint) -> CGPoint {
+        CGPoint(x: point.x * zoom, y: point.y * zoom)
     }
 
     private func canvasPoint(_ event: NSEvent) -> CGPoint {
@@ -411,7 +509,22 @@ final class PaintCanvasView: NSView {
             .1
     }
 
+    private func selectionResizeHandles(for rect: CGRect) -> [(CGRect, CanvasResizeHandle)] {
+        canvasResizeHandles(for: rect)
+    }
+
+    private func selectionResizeHandle(atWindowPoint windowPoint: CGPoint) -> CanvasResizeHandle? {
+        guard let selection = model.selection else { return nil }
+        let point = convert(windowPoint, from: nil)
+        return selectionResizeHandles(for: scale(selection.bounds.cgRect))
+            .first { $0.0.insetBy(dx: -3, dy: -3).contains(point) }?
+            .1
+    }
+
     private func cursor(forWindowPoint windowPoint: CGPoint) -> NSCursor {
+        if let handle = selectionResizeHandle(atWindowPoint: windowPoint) {
+            return cursor(for: handle)
+        }
         if let handle = canvasResizeHandle(atWindowPoint: windowPoint) {
             return cursor(for: handle)
         }
@@ -441,5 +554,72 @@ final class PaintCanvasView: NSView {
         default:
             return .crosshair
         }
+    }
+
+    private func resizedSelectionRect(original: CanvasRect, dx: Int, dy: Int, handle: CanvasResizeHandle) -> CanvasRect {
+        var x = original.x
+        var y = original.y
+        var maxX = original.maxX
+        var maxY = original.maxY
+
+        if handle.horizontal < 0 {
+            x = min(max(original.x + dx, 0), original.maxX - 1)
+        } else if handle.horizontal > 0 {
+            maxX = min(max(original.maxX + dx, original.x + 1), model.width)
+        }
+
+        if handle.vertical < 0 {
+            y = min(max(original.y + dy, 0), original.maxY - 1)
+        } else if handle.vertical > 0 {
+            maxY = min(max(original.maxY + dy, original.y + 1), model.height)
+        }
+
+        return CanvasRect(x: x, y: y, width: max(1, maxX - x), height: max(1, maxY - y))
+    }
+
+    private func freeformMask(from points: [CGPoint]) -> SelectionMask {
+        let clamped = points.map(clampToCanvas)
+        guard clamped.count >= 3 else {
+            return SelectionMask(bounds: CanvasRect.normalized(from: points.first ?? .zero, to: points.last ?? .zero))
+        }
+        let minX = max(0, Int(floor(clamped.map(\.x).min() ?? 0)))
+        let minY = max(0, Int(floor(clamped.map(\.y).min() ?? 0)))
+        let maxX = min(model.width, Int(ceil(clamped.map(\.x).max() ?? 0)))
+        let maxY = min(model.height, Int(ceil(clamped.map(\.y).max() ?? 0)))
+        let bounds = CanvasRect(x: minX, y: minY, width: max(1, maxX - minX), height: max(1, maxY - minY))
+        var alpha = Array(repeating: UInt8(0), count: bounds.width * bounds.height)
+        for y in 0..<bounds.height {
+            for x in 0..<bounds.width {
+                let point = CGPoint(x: CGFloat(bounds.x + x) + 0.5, y: CGFloat(bounds.y + y) + 0.5)
+                if pointInPolygon(point, polygon: clamped) {
+                    alpha[y * bounds.width + x] = 255
+                }
+            }
+        }
+        if !alpha.contains(255) {
+            alpha = Array(repeating: 255, count: bounds.width * bounds.height)
+        }
+        return SelectionMask(bounds: bounds, alpha: alpha)
+    }
+
+    private func pointInPolygon(_ point: CGPoint, polygon: [CGPoint]) -> Bool {
+        guard polygon.count >= 3 else { return false }
+        var inside = false
+        var j = polygon.count - 1
+        for i in polygon.indices {
+            let a = polygon[i]
+            let b = polygon[j]
+            if (a.y > point.y) != (b.y > point.y) {
+                let denominator = b.y - a.y
+                if abs(denominator) > .ulpOfOne {
+                    let crossingX = (b.x - a.x) * (point.y - a.y) / denominator + a.x
+                    if point.x < crossingX {
+                        inside.toggle()
+                    }
+                }
+            }
+            j = i
+        }
+        return inside
     }
 }

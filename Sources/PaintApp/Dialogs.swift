@@ -71,11 +71,54 @@ enum PaintDialogs {
         )
     }
 
+    static func textSettingsDialog(settings: ToolSettings) -> ToolSettings? {
+        let alert = NSAlert()
+        alert.messageText = "Text Settings"
+        alert.addButton(withTitle: "OK")
+        alert.addButton(withTitle: "Cancel")
+
+        let fontField = labeledField("Font", value: settings.fontName)
+        let sizeField = labeledField("Size", value: "\(Int(settings.fontSize))")
+        let bold = NSButton(checkboxWithTitle: "Bold", target: nil, action: nil)
+        bold.state = settings.bold ? .on : .off
+        let italic = NSButton(checkboxWithTitle: "Italic", target: nil, action: nil)
+        italic.state = settings.italic ? .on : .off
+        let underline = NSButton(checkboxWithTitle: "Underline", target: nil, action: nil)
+        underline.state = settings.underline ? .on : .off
+        let opaque = NSButton(checkboxWithTitle: "Opaque background", target: nil, action: nil)
+        opaque.state = settings.textOpaqueBackground ? .on : .off
+        let alignment = NSPopUpButton(frame: CGRect(x: 0, y: 0, width: 140, height: 28))
+        TextAlignment.allCases.forEach { alignment.addItem(withTitle: $0.title) }
+        alignment.selectItem(withTitle: settings.textAlignment.title)
+
+        alert.accessoryView = formView([
+            fontField.container,
+            sizeField.container,
+            row(label: "Alignment", view: alignment),
+            bold,
+            italic,
+            underline,
+            opaque
+        ])
+
+        guard alert.runModal() == .alertFirstButtonReturn else { return nil }
+        var updated = settings
+        let fontName = fontField.field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+        updated.fontName = fontName.isEmpty ? NSFont.systemFont(ofSize: updated.fontSize).fontName : fontName
+        updated.fontSize = max(1, Double(sizeField.field.stringValue) ?? settings.fontSize)
+        updated.bold = bold.state == .on
+        updated.italic = italic.state == .on
+        updated.underline = underline.state == .on
+        updated.textOpaqueBackground = opaque.state == .on
+        updated.textAlignment = TextAlignment.allCases[alignment.indexOfSelectedItem]
+        return updated
+    }
+
     private static func labeledField(_ label: String, value: String) -> (container: NSView, field: NSTextField) {
-        let field = NSTextField(frame: CGRect(x: 0, y: 0, width: 120, height: 24))
+        let field = NSTextField(frame: CGRect(x: 0, y: 0, width: 170, height: 24))
         field.stringValue = value
         field.translatesAutoresizingMaskIntoConstraints = false
-        field.widthAnchor.constraint(equalToConstant: 120).isActive = true
+        field.widthAnchor.constraint(equalToConstant: 170).isActive = true
         field.heightAnchor.constraint(equalToConstant: 24).isActive = true
         return (row(label: label, view: field), field)
     }
@@ -87,7 +130,7 @@ enum PaintDialogs {
         stack.alignment = .centerY
         let label = NSTextField(labelWithString: text)
         label.translatesAutoresizingMaskIntoConstraints = false
-        label.widthAnchor.constraint(equalToConstant: 110).isActive = true
+        label.widthAnchor.constraint(equalToConstant: 130).isActive = true
         stack.addArrangedSubview(label)
         stack.addArrangedSubview(view)
         return stack
@@ -95,7 +138,7 @@ enum PaintDialogs {
 
     private static func formView(_ rows: [NSView]) -> NSView {
         let height = CGFloat(rows.count * 30 + max(0, rows.count - 1) * 8)
-        let container = NSView(frame: CGRect(x: 0, y: 0, width: 260, height: height))
+        let container = NSView(frame: CGRect(x: 0, y: 0, width: 340, height: height))
         let stack = NSStackView()
         stack.orientation = .vertical
         stack.spacing = 8

@@ -36,5 +36,6 @@ cp "$SCRATCH_DIR/release/PaintApp" "$MACOS_DIR/$APP_NAME"
 cp "$ROOT_DIR/src/Info.plist" "$CONTENTS_DIR/Info.plist"
 cp "$ROOT_DIR/Resources/AppIcon.icns" "$RESOURCES_DIR/AppIcon.icns"
 touch "$APP_DIR"
+codesign --force --deep --sign - "$APP_DIR"
 
 echo "Built $APP_DIR"

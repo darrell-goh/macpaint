@@ -7,7 +7,7 @@ public enum CanvasDisplayRenderer {
         let image = NSImage(cgImage: cgImage, size: CGSize(width: buffer.width, height: buffer.height))
         let graphicsContext = NSGraphicsContext.current
         let previousInterpolation = graphicsContext?.imageInterpolation
-        graphicsContext?.imageInterpolation = zoom >= 4 ? .none : .high
+        graphicsContext?.imageInterpolation = .none
         image.draw(
             in: rect,
             from: CGRect(x: 0, y: 0, width: buffer.width, height: buffer.height),

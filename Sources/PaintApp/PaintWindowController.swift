@@ -111,6 +111,11 @@ final class PaintWindowController: NSWindowController {
         canvasView.onStatusChanged = { [weak self] text in
             self?.statusLabel.stringValue = "\(text)  \(self?.paintDocument.isModified == true ? "Modified" : "Saved")"
         }
+        canvasView.onCutRequested = { [weak self] in self?.cut() }
+        canvasView.onCopyRequested = { [weak self] in self?.copySelection() }
+        canvasView.onPasteRequested = { [weak self] in self?.paste() }
+        canvasView.onDeleteRequested = { [weak self] in self?.deleteSelection() }
+        canvasView.onCropRequested = { [weak self] in self?.crop() }
     }
 
     private func setupToolbar() {
@@ -122,7 +127,7 @@ final class PaintWindowController: NSWindowController {
         toolbar.distribution = .fill
         toolbar.setContentHuggingPriority(.required, for: .vertical)
         toolbar.setContentCompressionResistancePriority(.required, for: .vertical)
-        toolbar.heightAnchor.constraint(equalToConstant: 104).isActive = true
+        toolbar.heightAnchor.constraint(equalToConstant: 136).isActive = true
 
         let fileRow = NSStackView()
         fileRow.orientation = .horizontal
@@ -193,12 +198,20 @@ final class PaintWindowController: NSWindowController {
             label("Color 1"), primaryWell,
             label("Color 2"), secondaryWell,
             label("Size"), sizeSlider,
-            label("Opacity"), opacitySlider,
+            label("Opacity"), opacitySlider
+        ].forEach(toolRow.addArrangedSubview)
+
+        let settingsRow = NSStackView()
+        settingsRow.orientation = .horizontal
+        settingsRow.spacing = 8
+        settingsRow.alignment = .centerY
+
+        [
             label("Fill Tol"), toleranceSlider,
             label("Outline"), outlinePopup,
             label("Fill"), fillPopup,
             label("Zoom"), zoomSlider
-        ].forEach(toolRow.addArrangedSubview)
+        ].forEach(settingsRow.addArrangedSubview)
 
         let imageRow = NSStackView()
         imageRow.orientation = .horizontal
@@ -221,12 +234,15 @@ final class PaintWindowController: NSWindowController {
 
         toolbar.addArrangedSubview(fileRow)
         toolbar.addArrangedSubview(toolRow)
+        toolbar.addArrangedSubview(settingsRow)
         toolbar.addArrangedSubview(imageRow)
     }
 
     private func makeLayerPanel() -> NSView {
         let panel = NSStackView()
         panel.orientation = .vertical
+        panel.alignment = .centerX
+        panel.distribution = .fill
         panel.spacing = 8
         panel.edgeInsets = NSEdgeInsets(top: 8, left: 8, bottom: 8, right: 8)
         let title = NSTextField(labelWithString: "Layers")
@@ -242,12 +258,23 @@ final class PaintWindowController: NSWindowController {
         let orderButtons = NSStackView()
         orderButtons.orientation = .horizontal
         orderButtons.spacing = 4
-        [commandButton("Up", #selector(moveLayerUp)), commandButton("Down", #selector(moveLayerDown)), commandButton("Merge", #selector(mergeLayerDown))].forEach(orderButtons.addArrangedSubview)
+        [commandButton("Up", #selector(moveLayerUp)), commandButton("Down", #selector(moveLayerDown))].forEach(orderButtons.addArrangedSubview)
         panel.addArrangedSubview(orderButtons)
+
+        let layerEditButtons = NSStackView()
+        layerEditButtons.orientation = .horizontal
+        layerEditButtons.spacing = 4
+        [commandButton("Merge", #selector(mergeLayerDown)), commandButton("Rename", #selector(renameLayer))].forEach(layerEditButtons.addArrangedSubview)
+        panel.addArrangedSubview(layerEditButtons)
 
         layersStack.orientation = .vertical
         layersStack.spacing = 4
         panel.addArrangedSubview(layersStack)
+
+        let spacer = NSView()
+        spacer.setContentHuggingPriority(.defaultLow, for: .vertical)
+        spacer.setContentCompressionResistancePriority(.defaultLow, for: .vertical)
+        panel.addArrangedSubview(spacer)
         return panel
     }
 
@@ -474,6 +501,18 @@ final class PaintWindowController: NSWindowController {
         mutate { $0.selectAll() }
     }
 
+    @objc func toggleTransparentSelection() {
+        let nextValue = !paintDocument.model.settings.transparentSelection
+        if paintDocument.model.selection != nil {
+            paintDocument.history.push(paintDocument.model)
+            paintDocument.model.selection?.transparentSelection = nextValue
+            paintDocument.model.selection?.transparentColor = paintDocument.model.settings.secondaryColor
+            paintDocument.isModified = true
+        }
+        paintDocument.model.settings.transparentSelection = nextValue
+        syncFromDocument()
+    }
+
     @objc func crop() {
         mutate { $0.cropToSelection() }
     }
@@ -520,10 +559,21 @@ final class PaintWindowController: NSWindowController {
 
     @objc func addLayer() { mutate { $0.addLayer() } }
     @objc func duplicateLayer() { mutate { $0.duplicateLayer() } }
+    @objc func renameLayer() {
+        let current = paintDocument.model.activeLayer.name
+        guard let name = PaintDialogs.text(prompt: "Rename Layer", defaultValue: current) else { return }
+        mutate { $0.renameActiveLayer(name.trimmingCharacters(in: .whitespacesAndNewlines)) }
+    }
     @objc func deleteLayer() { mutate { $0.deleteLayer() } }
     @objc func mergeLayerDown() { mutate { $0.mergeLayerDown() } }
     @objc func moveLayerUp() { mutate { $0.moveLayerUp() } }
     @objc func moveLayerDown() { mutate { $0.moveLayerDown() } }
+
+    @objc func textSettings() {
+        guard let settings = PaintDialogs.textSettingsDialog(settings: paintDocument.model.settings) else { return }
+        setSettings { $0 = settings }
+        syncFromDocument()
+    }
 
     func selectTool(_ tool: PaintTool) {
         setSettings { $0.tool = tool }

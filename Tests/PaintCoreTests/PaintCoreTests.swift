@@ -3,6 +3,25 @@ import XCTest
 @testable import PaintCore
 
 final class PaintCoreTests: XCTestCase {
+    private final class FlippedRendererView: NSView {
+        var buffer: PixelBuffer
+
+        init(buffer: PixelBuffer, frame: CGRect) {
+            self.buffer = buffer
+            super.init(frame: frame)
+        }
+
+        required init?(coder: NSCoder) {
+            nil
+        }
+
+        override var isFlipped: Bool { true }
+
+        override func draw(_ dirtyRect: NSRect) {
+            CanvasDisplayRenderer.draw(buffer, in: bounds, zoom: 16)
+        }
+    }
+
     func testFloodFillRespectsBoundaryAndTopLeftCoordinates() {
         var model = CanvasModel(width: 10, height: 10)
         model.settings.primaryColor = .black
@@ -25,35 +44,31 @@ final class PaintCoreTests: XCTestCase {
         XCTAssertEqual(model.activeLayer.buffer.colorAt(x: 2, y: 4).b, 0)
     }
 
+    @MainActor
     func testDisplayRendererKeepsTopLeftOrientationInFlippedContext() throws {
         var buffer = PixelBuffer(width: 3, height: 3, fill: .clear)
         buffer.setColor(RGBAColor(r: 255, g: 0, b: 0), x: 1, y: 0)
         buffer.setColor(RGBAColor(r: 0, g: 0, b: 255), x: 1, y: 2)
 
-        let image = NSImage(size: CGSize(width: 3, height: 3))
-        image.lockFocusFlipped(true)
-        CanvasDisplayRenderer.draw(buffer, in: CGRect(x: 0, y: 0, width: 3, height: 3), zoom: 1)
-        image.unlockFocus()
-
-        let data = try XCTUnwrap(image.tiffRepresentation)
-        let rendered = try XCTUnwrap(NSBitmapImageRep(data: data))
-        let top = try XCTUnwrap(rendered.colorAt(x: 1, y: 0))
-        let bottom = try XCTUnwrap(rendered.colorAt(x: 1, y: 2))
+        let view = FlippedRendererView(buffer: buffer, frame: CGRect(x: 0, y: 0, width: 48, height: 48))
+        let rendered = try XCTUnwrap(view.bitmapImageRepForCachingDisplay(in: view.bounds))
+        view.cacheDisplay(in: view.bounds, to: rendered)
+        let sampleX = rendered.pixelsWide / 2
+        let top = try XCTUnwrap(rendered.colorAt(x: sampleX, y: rendered.pixelsHigh / 6))
+        let bottom = try XCTUnwrap(rendered.colorAt(x: sampleX, y: rendered.pixelsHigh * 5 / 6))
         XCTAssertGreaterThan(top.redComponent, 0.8)
         XCTAssertLessThan(top.blueComponent, 0.2)
         XCTAssertGreaterThan(bottom.blueComponent, 0.8)
         XCTAssertLessThan(bottom.redComponent, 0.2)
     }
 
-    func testNSImageImportKeepsTopLeftOrientation() throws {
-        let image = NSImage(size: CGSize(width: 3, height: 3))
-        image.lockFocusFlipped(true)
-        NSColor.red.setFill()
-        CGRect(x: 0, y: 0, width: 3, height: 1).fill()
-        NSColor.blue.setFill()
-        CGRect(x: 0, y: 2, width: 3, height: 1).fill()
-        image.unlockFocus()
+    func testPNGImageImportKeepsTopLeftOrientation() throws {
+        var source = PixelBuffer(width: 3, height: 3, fill: .clear)
+        source.setColor(RGBAColor(r: 255, g: 0, b: 0), x: 1, y: 0)
+        source.setColor(RGBAColor(r: 0, g: 0, b: 255), x: 1, y: 2)
 
+        let data = try XCTUnwrap(source.pngData())
+        let image = try XCTUnwrap(NSImage(data: data))
         let buffer = try XCTUnwrap(PixelBuffer.from(nsImage: image))
 
         XCTAssertGreaterThan(buffer.colorAt(x: 1, y: 0).r, 200)
@@ -115,6 +130,35 @@ final class PaintCoreTests: XCTestCase {
         XCTAssertEqual(rotated.colorAt(x: 0, y: 1).r, 255)
     }
 
+    func testFlipHorizontalAndVerticalMapPixels() {
+        var buffer = PixelBuffer(width: 3, height: 2, fill: .clear)
+        buffer.setColor(RGBAColor(r: 255, g: 0, b: 0), x: 0, y: 0)
+        buffer.setColor(RGBAColor(r: 0, g: 0, b: 255), x: 2, y: 1)
+
+        let horizontal = buffer.flippedHorizontal()
+        let vertical = buffer.flippedVertical()
+
+        XCTAssertEqual(horizontal.colorAt(x: 2, y: 0).r, 255)
+        XCTAssertEqual(horizontal.colorAt(x: 0, y: 1).b, 255)
+        XCTAssertEqual(vertical.colorAt(x: 0, y: 1).r, 255)
+        XCTAssertEqual(vertical.colorAt(x: 2, y: 0).b, 255)
+    }
+
+    func testResizeImageAndCanvasUseTopLeftOrigin() {
+        var model = CanvasModel(width: 2, height: 2)
+        model.layers[0].buffer.setColor(RGBAColor(r: 255, g: 0, b: 0), x: 0, y: 0)
+
+        model.resizeImage(width: 4, height: 4)
+        XCTAssertEqual(model.layers[0].buffer.colorAt(x: 0, y: 0).r, 255)
+        XCTAssertEqual(model.layers[0].buffer.colorAt(x: 3, y: 3).a, 0)
+
+        model.resizeCanvas(width: 6, height: 5)
+        XCTAssertEqual(model.width, 6)
+        XCTAssertEqual(model.height, 5)
+        XCTAssertEqual(model.layers[0].buffer.colorAt(x: 0, y: 0).r, 255)
+        XCTAssertEqual(model.layers[0].buffer.colorAt(x: 5, y: 4).a, 0)
+    }
+
     func testLayerCompositingPreservesAlphaOverBackground() {
         var model = CanvasModel(width: 1, height: 1, backgroundColor: .white)
         model.layers[0].buffer.setColor(RGBAColor(r: 255, g: 0, b: 0, a: 128), x: 0, y: 0)
@@ -125,6 +169,96 @@ final class PaintCoreTests: XCTestCase {
         XCTAssertGreaterThan(color.g, 120)
         XCTAssertGreaterThan(color.b, 120)
         XCTAssertEqual(color.a, 255)
+    }
+
+    func testTransparentFloatingSelectionCompositesWithoutBackgroundColor() {
+        var model = CanvasModel(width: 2, height: 1)
+        model.backgroundVisible = false
+        model.layers[0].buffer.setColor(RGBAColor(r: 0, g: 0, b: 255), x: 0, y: 0)
+        model.settings.transparentSelection = true
+        model.settings.secondaryColor = .white
+        var pasted = PixelBuffer(width: 2, height: 1, fill: .clear)
+        pasted.setColor(.white, x: 0, y: 0)
+        pasted.setColor(RGBAColor(r: 255, g: 0, b: 0), x: 1, y: 0)
+
+        model.paste(pasted, at: CanvasPoint(x: 0, y: 0))
+        let composite = model.composite()
+
+        XCTAssertEqual(composite.colorAt(x: 0, y: 0).b, 255)
+        XCTAssertEqual(composite.colorAt(x: 1, y: 0).r, 255)
+    }
+
+    func testSelectionCopyAppliesFreeformMaskAlpha() {
+        var model = CanvasModel(width: 2, height: 2)
+        model.layers[0].buffer.fillAll(.black)
+        model.selection = SelectionModel(
+            mask: SelectionMask(bounds: CanvasRect(x: 0, y: 0, width: 2, height: 2), alpha: [255, 0, 0, 255])
+        )
+
+        let image = model.activeLayerSelectionImage()
+
+        XCTAssertEqual(image.colorAt(x: 0, y: 0), .black)
+        XCTAssertEqual(image.colorAt(x: 1, y: 0), .clear)
+        XCTAssertEqual(image.colorAt(x: 0, y: 1), .clear)
+        XCTAssertEqual(image.colorAt(x: 1, y: 1), .black)
+    }
+
+    func testLayerRenameFallsBackForBlankName() {
+        var model = CanvasModel(width: 1, height: 1)
+        model.renameActiveLayer("Ink")
+        XCTAssertEqual(model.activeLayer.name, "Ink")
+
+        model.renameActiveLayer("")
+        XCTAssertEqual(model.activeLayer.name, "Layer 1")
+    }
+
+    func testTextAttributesCarryAlignmentAndUnderline() throws {
+        var settings = ToolSettings()
+        settings.textAlignment = .center
+        settings.underline = true
+
+        let attributes = settings.textAttributes()
+        let paragraph = try XCTUnwrap(attributes[.paragraphStyle] as? NSParagraphStyle)
+
+        XCTAssertEqual(paragraph.alignment, .center)
+        XCTAssertEqual(attributes[.underlineStyle] as? Int, NSUnderlineStyle.single.rawValue)
+    }
+
+    func testImageExportWritesSupportedFormats() throws {
+        var model = CanvasModel(width: 2, height: 2)
+        model.backgroundVisible = false
+        model.layers[0].buffer.setColor(RGBAColor(r: 0, g: 255, b: 0, a: 128), x: 0, y: 0)
+        let directory = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+
+        for fileExtension in ["png", "jpg", "bmp", "gif", "tiff"] {
+            let url = directory.appendingPathComponent("export.\(fileExtension)")
+            try ImageCodec.export(model: model, to: url)
+            let attributes = try FileManager.default.attributesOfItem(atPath: url.path)
+            let size = try XCTUnwrap(attributes[.size] as? NSNumber)
+            XCTAssertGreaterThan(size.intValue, 0, fileExtension)
+        }
+    }
+
+    func testPNGExportPreservesAlphaAndJPEGFlattens() throws {
+        var model = CanvasModel(width: 1, height: 1)
+        model.backgroundVisible = false
+        model.layers[0].buffer.setColor(RGBAColor(r: 255, g: 0, b: 0, a: 100), x: 0, y: 0)
+        let directory = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+
+        let pngURL = directory.appendingPathComponent("alpha.png")
+        let jpgURL = directory.appendingPathComponent("flat.jpg")
+        try ImageCodec.export(model: model, to: pngURL)
+        try ImageCodec.export(model: model, to: jpgURL)
+
+        let pngModel = try ImageCodec.modelFromImage(at: pngURL)
+        let jpgModel = try ImageCodec.modelFromImage(at: jpgURL)
+
+        XCTAssertLessThan(pngModel.layers[0].buffer.colorAt(x: 0, y: 0).a, 255)
+        XCTAssertEqual(jpgModel.layers[0].buffer.colorAt(x: 0, y: 0).a, 255)
     }
 
     func testProjectRoundTripKeepsLayersAndBackground() throws {
