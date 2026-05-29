@@ -84,7 +84,7 @@ jobs:
           test -f "${{ steps.release.outputs.dmg }}"
           test -f "${{ steps.release.outputs.checksum }}"
           hdiutil verify "${{ steps.release.outputs.dmg }}"
-          shasum -a 256 -c "${{ steps.release.outputs.checksum }}"
+          (cd dist && shasum -a 256 -c "$(basename "${{ steps.release.outputs.checksum }}")")
 
       - name: Upload release workflow artifact
         uses: actions/upload-artifact@v4

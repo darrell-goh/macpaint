@@ -55,6 +55,13 @@ jobs:
       - name: Package DMG
         run: VERSION="ci-${GITHUB_SHA::12}" ./scripts/package_dmg.sh
 
+      - name: Validate DMG
+        run: |
+          dmg_path="$(ls dist/Paint-ci-*.dmg)"
+          checksum_path="$dmg_path.sha256"
+          hdiutil verify "$dmg_path"
+          (cd dist && shasum -a 256 -c "$(basename "$checksum_path")")
+
       - name: Upload build artifacts
         uses: actions/upload-artifact@v4
         with:
