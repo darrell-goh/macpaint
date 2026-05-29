@@ -40,7 +40,7 @@ hdiutil create \
   -ov \
   "$DMG_PATH"
 
-shasum -a 256 "$DMG_PATH" > "$CHECKSUM_PATH"
+(cd "$DIST_DIR" && shasum -a 256 "$(basename "$DMG_PATH")") > "$CHECKSUM_PATH"
 
 echo "Built $DMG_PATH"
 echo "Wrote $CHECKSUM_PATH"
