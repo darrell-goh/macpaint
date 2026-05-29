@@ -145,6 +145,27 @@ public struct PixelBuffer: Equatable, Sendable {
         }
     }
 
+    public mutating func drawBrushLine(from start: CGPoint, to end: CGPoint, color: RGBAColor, width lineWidth: CGFloat, kind: BrushKind, opacity: Double = 1) {
+        switch kind {
+        case .brush:
+            drawLine(from: start, to: end, color: color, width: lineWidth, opacity: opacity)
+        case .calligraphy:
+            let offset = max(1, lineWidth * 0.35)
+            drawLine(from: CGPoint(x: start.x - offset, y: start.y + offset), to: CGPoint(x: end.x - offset, y: end.y + offset), color: color, width: max(1, lineWidth * 0.45), opacity: opacity)
+            drawLine(from: CGPoint(x: start.x + offset, y: start.y - offset), to: CGPoint(x: end.x + offset, y: end.y - offset), color: color, width: max(1, lineWidth * 0.75), opacity: opacity)
+        case .marker:
+            drawLine(from: start, to: end, color: color, width: max(2, lineWidth * 1.4), opacity: min(1, opacity * 0.55))
+        case .airbrush:
+            drawAirbrushLine(from: start, to: end, color: color, radius: max(2, lineWidth * 1.6), opacity: min(1, opacity * 0.45))
+        case .watercolor:
+            drawLine(from: start, to: end, color: color, width: max(2, lineWidth * 1.25), opacity: min(1, opacity * 0.38))
+            drawLine(from: start, to: end, color: color, width: max(1, lineWidth * 0.65), opacity: min(1, opacity * 0.25))
+        case .oil:
+            drawLine(from: start, to: end, color: color, width: max(2, lineWidth * 1.8), opacity: opacity)
+            drawLine(from: CGPoint(x: start.x, y: start.y - lineWidth * 0.2), to: CGPoint(x: end.x, y: end.y - lineWidth * 0.2), color: color.withAlpha(0.55), width: max(1, lineWidth * 0.55), opacity: opacity)
+        }
+    }
+
     public mutating func drawPath(_ path: CGPath, stroke: RGBAColor?, fill: RGBAColor?, lineWidth: CGFloat, opacity: Double = 1) {
         drawInTopLeftContext { context in
             context.setLineJoin(.round)
@@ -181,6 +202,36 @@ public struct PixelBuffer: Equatable, Sendable {
             (text as NSString).draw(in: rect.cgRect, withAttributes: attributes)
             NSGraphicsContext.restoreGraphicsState()
         }
+    }
+
+    private mutating func drawAirbrushLine(from start: CGPoint, to end: CGPoint, color: RGBAColor, radius: CGFloat, opacity: Double) {
+        let dx = end.x - start.x
+        let dy = end.y - start.y
+        let distance = max(1, hypot(dx, dy))
+        let steps = max(1, Int(distance / 2))
+        let count = max(12, Int(radius * 4))
+        for step in 0...steps {
+            let t = CGFloat(step) / CGFloat(steps)
+            let cx = start.x + dx * t
+            let cy = start.y + dy * t
+            for i in 0..<count {
+                let hash = deterministicHash(step: step, index: i)
+                let angle = CGFloat(hash & 1023) / 1024 * .pi * 2
+                let spread = CGFloat((hash >> 10) & 1023) / 1023
+                let r = radius * sqrt(spread)
+                let x = Int((cx + cos(angle) * r).rounded())
+                let y = Int((cy + sin(angle) * r).rounded())
+                blendColor(color.withAlpha(opacity), x: x, y: y)
+            }
+        }
+    }
+
+    private func deterministicHash(step: Int, index: Int) -> Int {
+        var value = UInt64(step &* 1_103_515_245 &+ index &* 12_345 &+ width &* 97 &+ height &* 131)
+        value ^= value >> 13
+        value &*= 0x5bd1e995
+        value ^= value >> 15
+        return Int(value & 0x7fff_ffff)
     }
 
     public func cropped(to rect: CanvasRect) -> PixelBuffer {

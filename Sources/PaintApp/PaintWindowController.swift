@@ -20,6 +20,26 @@ final class PaintWindowController: NSWindowController {
     private let toleranceSlider = NSSlider(value: 0, minValue: 0, maxValue: 100, target: nil, action: nil)
     private let zoomSlider = NSSlider(value: 1, minValue: 0.1, maxValue: 8, target: nil, action: nil)
     private var isSyncingControls = false
+    private let paletteColors: [RGBAColor] = [
+        .black,
+        .white,
+        RGBAColor(r: 127, g: 127, b: 127),
+        RGBAColor(r: 195, g: 195, b: 195),
+        RGBAColor(r: 136, g: 0, b: 21),
+        RGBAColor(r: 237, g: 28, b: 36),
+        RGBAColor(r: 255, g: 127, b: 39),
+        RGBAColor(r: 255, g: 242, b: 0),
+        RGBAColor(r: 34, g: 177, b: 76),
+        RGBAColor(r: 0, g: 162, b: 232),
+        RGBAColor(r: 63, g: 72, b: 204),
+        RGBAColor(r: 163, g: 73, b: 164),
+        RGBAColor(r: 185, g: 122, b: 87),
+        RGBAColor(r: 255, g: 201, b: 14),
+        RGBAColor(r: 181, g: 230, b: 29),
+        RGBAColor(r: 153, g: 217, b: 234),
+        RGBAColor(r: 112, g: 146, b: 190),
+        RGBAColor(r: 200, g: 191, b: 231)
+    ]
 
     convenience init() {
         let window = NSWindow(
@@ -31,6 +51,7 @@ final class PaintWindowController: NSWindowController {
         window.title = "Paint"
         window.minSize = CGSize(width: 880, height: 560)
         self.init(window: window)
+        window.delegate = self
         setupUI()
         syncFromDocument()
     }
@@ -53,6 +74,7 @@ final class PaintWindowController: NSWindowController {
 
         setupToolbar()
         root.addArrangedSubview(toolbar)
+        toolbar.widthAnchor.constraint(equalTo: contentView.widthAnchor).isActive = true
 
         let body = NSStackView()
         body.orientation = .horizontal
@@ -127,27 +149,27 @@ final class PaintWindowController: NSWindowController {
         toolbar.distribution = .fill
         toolbar.setContentHuggingPriority(.required, for: .vertical)
         toolbar.setContentCompressionResistancePriority(.required, for: .vertical)
-        toolbar.heightAnchor.constraint(equalToConstant: 136).isActive = true
+        toolbar.heightAnchor.constraint(equalToConstant: 202).isActive = true
 
         let fileRow = NSStackView()
         fileRow.orientation = .horizontal
         fileRow.spacing = 6
         fileRow.alignment = .centerY
         [
-            commandButton("New", #selector(newFile)),
-            commandButton("Open", #selector(openFile)),
-            commandButton("Save", #selector(saveFile)),
-            commandButton("Export", #selector(exportFile)),
+            commandButton("New", #selector(newFile), symbol: "doc"),
+            commandButton("Open", #selector(openFile), symbol: "folder"),
+            commandButton("Save", #selector(saveFile), symbol: "square.and.arrow.down"),
+            commandButton("Export", #selector(exportFile), symbol: "square.and.arrow.up"),
             separator(),
-            commandButton("Undo", #selector(undo)),
-            commandButton("Redo", #selector(redo)),
+            commandButton("Undo", #selector(undo), symbol: "arrow.uturn.backward"),
+            commandButton("Redo", #selector(redo), symbol: "arrow.uturn.forward"),
             separator(),
-            commandButton("Cut", #selector(cut)),
-            commandButton("Copy", #selector(copySelection)),
-            commandButton("Paste", #selector(paste)),
-            commandButton("Crop", #selector(crop)),
-            commandButton("Resize", #selector(resizeAndSkew)),
-            commandButton("Props", #selector(imageProperties))
+            commandButton("Cut", #selector(cut), symbol: "scissors"),
+            commandButton("Copy", #selector(copySelection), symbol: "doc.on.doc"),
+            commandButton("Paste", #selector(paste), symbol: "clipboard"),
+            commandButton("Crop", #selector(crop), symbol: "crop"),
+            commandButton("Resize", #selector(resizeAndSkew), symbol: "arrow.up.left.and.arrow.down.right"),
+            commandButton("Props", #selector(imageProperties), symbol: "info.circle")
         ].forEach(fileRow.addArrangedSubview)
 
         let toolRow = NSStackView()
@@ -213,29 +235,46 @@ final class PaintWindowController: NSWindowController {
             label("Zoom"), zoomSlider
         ].forEach(settingsRow.addArrangedSubview)
 
-        let imageRow = NSStackView()
-        imageRow.orientation = .horizontal
-        imageRow.spacing = 6
+        let transformRow = NSStackView()
+        transformRow.orientation = .horizontal
+        transformRow.spacing = 6
         [
-            commandButton("Rotate Right", #selector(rotateRight)),
-            commandButton("Rotate Left", #selector(rotateLeft)),
-            commandButton("Rotate 180", #selector(rotate180)),
-            commandButton("Flip H", #selector(flipHorizontal)),
-            commandButton("Flip V", #selector(flipVertical)),
+            commandButton("Rotate Right", #selector(rotateRight), symbol: "rotate.right"),
+            commandButton("Rotate Left", #selector(rotateLeft), symbol: "rotate.left"),
+            commandButton("Rotate 180", #selector(rotate180), symbol: "arrow.triangle.2.circlepath"),
+            commandButton("Flip H", #selector(flipHorizontal), symbol: "arrow.left.and.right"),
+            commandButton("Flip V", #selector(flipVertical), symbol: "arrow.up.and.down"),
             separator(),
-            commandButton("Select All", #selector(selectAllCanvas)),
-            commandButton("Delete Sel", #selector(deleteSelection)),
-            separator(),
-            commandButton("Grid", #selector(toggleGrid)),
-            commandButton("Rulers", #selector(toggleRulers)),
-            commandButton("Actual", #selector(actualSize)),
-            commandButton("Fit", #selector(fitToWindow))
-        ].forEach(imageRow.addArrangedSubview)
+            commandButton("Select All", #selector(selectAllCanvas), symbol: "rectangle.dashed"),
+            commandButton("Delete Sel", #selector(deleteSelection), symbol: "trash")
+        ].forEach(transformRow.addArrangedSubview)
+
+        let viewRow = NSStackView()
+        viewRow.orientation = .horizontal
+        viewRow.spacing = 6
+        [
+            commandButton("Grid", #selector(toggleGrid), symbol: "grid"),
+            commandButton("Rulers", #selector(toggleRulers), symbol: "ruler"),
+            commandButton("Actual", #selector(actualSize), symbol: "viewfinder"),
+            commandButton("Fit", #selector(fitToWindow), symbol: "arrow.up.left.and.arrow.down.right")
+        ].forEach(viewRow.addArrangedSubview)
+
+        let paletteRow = NSStackView()
+        paletteRow.orientation = .horizontal
+        paletteRow.spacing = 5
+        paletteRow.alignment = .centerY
+        paletteRow.addArrangedSubview(label("Colors"))
+        for (index, color) in paletteColors.enumerated() {
+            paletteRow.addArrangedSubview(paletteButton(color: color, tag: index))
+        }
+        paletteRow.addArrangedSubview(commandButton("Edit Colors", #selector(editColors), symbol: "paintpalette"))
 
         toolbar.addArrangedSubview(fileRow)
         toolbar.addArrangedSubview(toolRow)
         toolbar.addArrangedSubview(settingsRow)
-        toolbar.addArrangedSubview(imageRow)
+        toolbar.addArrangedSubview(transformRow)
+        toolbar.addArrangedSubview(viewRow)
+        toolbar.addArrangedSubview(paletteRow)
     }
 
     private func makeLayerPanel() -> NSView {
@@ -252,19 +291,29 @@ final class PaintWindowController: NSWindowController {
         let buttons = NSStackView()
         buttons.orientation = .horizontal
         buttons.spacing = 4
-        [commandButton("+", #selector(addLayer)), commandButton("Dup", #selector(duplicateLayer)), commandButton("-", #selector(deleteLayer))].forEach(buttons.addArrangedSubview)
+        [
+            commandButton("", #selector(addLayer), symbol: "plus"),
+            commandButton("Dup", #selector(duplicateLayer), symbol: "doc.on.doc"),
+            commandButton("", #selector(deleteLayer), symbol: "minus")
+        ].forEach(buttons.addArrangedSubview)
         panel.addArrangedSubview(buttons)
 
         let orderButtons = NSStackView()
         orderButtons.orientation = .horizontal
         orderButtons.spacing = 4
-        [commandButton("Up", #selector(moveLayerUp)), commandButton("Down", #selector(moveLayerDown))].forEach(orderButtons.addArrangedSubview)
+        [
+            commandButton("Up", #selector(moveLayerUp), symbol: "arrow.up"),
+            commandButton("Down", #selector(moveLayerDown), symbol: "arrow.down")
+        ].forEach(orderButtons.addArrangedSubview)
         panel.addArrangedSubview(orderButtons)
 
         let layerEditButtons = NSStackView()
         layerEditButtons.orientation = .horizontal
         layerEditButtons.spacing = 4
-        [commandButton("Merge", #selector(mergeLayerDown)), commandButton("Rename", #selector(renameLayer))].forEach(layerEditButtons.addArrangedSubview)
+        [
+            commandButton("Merge", #selector(mergeLayerDown), symbol: "square.stack.3d.down.right"),
+            commandButton("Rename", #selector(renameLayer), symbol: "pencil")
+        ].forEach(layerEditButtons.addArrangedSubview)
         panel.addArrangedSubview(layerEditButtons)
 
         layersStack.orientation = .vertical
@@ -348,10 +397,31 @@ final class PaintWindowController: NSWindowController {
         return label
     }
 
-    private func commandButton(_ title: String, _ action: Selector) -> NSButton {
+    private func commandButton(_ title: String, _ action: Selector, symbol: String? = nil) -> NSButton {
         let button = NSButton(title: title, target: self, action: action)
         button.bezelStyle = .rounded
         button.controlSize = .small
+        button.toolTip = title.isEmpty ? nil : title
+        if let symbol, let image = NSImage(systemSymbolName: symbol, accessibilityDescription: title) {
+            button.image = image
+            button.imagePosition = title.isEmpty ? .imageOnly : .imageLeading
+        }
+        return button
+    }
+
+    private func paletteButton(color: RGBAColor, tag: Int) -> NSButton {
+        let button = NSButton(title: "", target: self, action: #selector(paletteColorSelected(_:)))
+        button.bezelStyle = .regularSquare
+        button.controlSize = .small
+        button.tag = tag
+        button.toolTip = "Click for Color 1, Option-click for Color 2"
+        button.translatesAutoresizingMaskIntoConstraints = false
+        button.widthAnchor.constraint(equalToConstant: 22).isActive = true
+        button.heightAnchor.constraint(equalToConstant: 22).isActive = true
+        button.wantsLayer = true
+        button.layer?.backgroundColor = color.nsColor.cgColor
+        button.layer?.borderColor = NSColor.separatorColor.cgColor
+        button.layer?.borderWidth = 1
         return button
     }
 
@@ -363,11 +433,13 @@ final class PaintWindowController: NSWindowController {
     }
 
     @objc func newFile() {
+        guard confirmCloseIfNeeded() else { return }
         paintDocument = PaintDocument()
         syncFromDocument()
     }
 
     @objc func openFile() {
+        guard confirmCloseIfNeeded() else { return }
         let panel = NSOpenPanel()
         panel.allowedContentTypes = allowedOpenTypes()
         panel.allowsMultipleSelection = false
@@ -386,30 +458,41 @@ final class PaintWindowController: NSWindowController {
     }
 
     @objc func saveFile() {
+        _ = saveFileIfNeeded()
+    }
+
+    @discardableResult
+    private func saveFileIfNeeded() -> Bool {
         if let url = paintDocument.fileURL {
             do {
                 try saveCurrentDocument(to: url, markSaved: true)
+                return true
             } catch {
                 PaintDialogs.showError(error)
+                return false
             }
         } else {
-            saveAsFile()
+            return saveUsingPanel(
+                allowedTypes: allSavableTypes(),
+                defaultExtension: "png",
+                markSaved: true
+            )
         }
     }
 
     @objc func saveAsFile() {
-        saveUsingPanel(
+        _ = saveUsingPanel(
             allowedTypes: allSavableTypes(),
             defaultExtension: "png",
             markSaved: true
         )
     }
 
-    @objc func saveAsPNG() { saveImageAs(fileExtension: "png", type: .png, markSaved: true) }
-    @objc func saveAsJPEG() { saveImageAs(fileExtension: "jpg", type: .jpeg, markSaved: true) }
-    @objc func saveAsBMP() { saveImageAs(fileExtension: "bmp", type: .bmp, markSaved: true) }
-    @objc func saveAsGIF() { saveImageAs(fileExtension: "gif", type: .gif, markSaved: true) }
-    @objc func saveAsTIFF() { saveImageAs(fileExtension: "tiff", type: .tiff, markSaved: true) }
+    @objc func saveAsPNG() { _ = saveImageAs(fileExtension: "png", type: .png, markSaved: true) }
+    @objc func saveAsJPEG() { _ = saveImageAs(fileExtension: "jpg", type: .jpeg, markSaved: true) }
+    @objc func saveAsBMP() { _ = saveImageAs(fileExtension: "bmp", type: .bmp, markSaved: true) }
+    @objc func saveAsGIF() { _ = saveImageAs(fileExtension: "gif", type: .gif, markSaved: true) }
+    @objc func saveAsTIFF() { _ = saveImageAs(fileExtension: "tiff", type: .tiff, markSaved: true) }
 
     @objc func saveProjectAs() {
         let panel = NSSavePanel()
@@ -428,18 +511,18 @@ final class PaintWindowController: NSWindowController {
     }
 
     @objc func exportFile() {
-        saveUsingPanel(
+        _ = saveUsingPanel(
             allowedTypes: allowedExportTypes(),
             defaultExtension: "png",
             markSaved: false
         )
     }
 
-    @objc func exportPNG() { saveImageAs(fileExtension: "png", type: .png, markSaved: false) }
-    @objc func exportJPEG() { saveImageAs(fileExtension: "jpg", type: .jpeg, markSaved: false) }
-    @objc func exportBMP() { saveImageAs(fileExtension: "bmp", type: .bmp, markSaved: false) }
-    @objc func exportGIF() { saveImageAs(fileExtension: "gif", type: .gif, markSaved: false) }
-    @objc func exportTIFF() { saveImageAs(fileExtension: "tiff", type: .tiff, markSaved: false) }
+    @objc func exportPNG() { _ = saveImageAs(fileExtension: "png", type: .png, markSaved: false) }
+    @objc func exportJPEG() { _ = saveImageAs(fileExtension: "jpg", type: .jpeg, markSaved: false) }
+    @objc func exportBMP() { _ = saveImageAs(fileExtension: "bmp", type: .bmp, markSaved: false) }
+    @objc func exportGIF() { _ = saveImageAs(fileExtension: "gif", type: .gif, markSaved: false) }
+    @objc func exportTIFF() { _ = saveImageAs(fileExtension: "tiff", type: .tiff, markSaved: false) }
 
     @objc func pageSetup() {
         NSPageLayout().runModal()
@@ -556,6 +639,7 @@ final class PaintWindowController: NSWindowController {
     @objc func toggleRulers() { canvasView.showRulers.toggle() }
     @objc func toggleStatusBar() { statusLabel.isHidden.toggle() }
     @objc func toggleToolbar() { toolbar.isHidden.toggle() }
+    @objc func editColors() { primaryWell.performClick(nil) }
 
     @objc func addLayer() { mutate { $0.addLayer() } }
     @objc func duplicateLayer() { mutate { $0.duplicateLayer() } }
@@ -620,6 +704,20 @@ final class PaintWindowController: NSWindowController {
         setSettings { $0.secondaryColor = RGBAColor(nsColor: secondaryWell.color) }
     }
 
+    @objc private func paletteColorSelected(_ sender: NSButton) {
+        guard paletteColors.indices.contains(sender.tag) else { return }
+        let selected = paletteColors[sender.tag]
+        let isSecondary = NSApp.currentEvent?.modifierFlags.contains(.option) == true
+        setSettings {
+            if isSecondary {
+                $0.secondaryColor = selected
+            } else {
+                $0.primaryColor = selected
+            }
+        }
+        syncControlsFromDocument()
+    }
+
     @objc private func sizeChanged() {
         guard !isSyncingControls else { return }
         setSettings { $0.strokeWidth = sizeSlider.doubleValue }
@@ -658,21 +756,25 @@ final class PaintWindowController: NSWindowController {
         syncFromDocument()
     }
 
-    private func saveUsingPanel(allowedTypes: [UTType], defaultExtension: String, markSaved: Bool) {
+    @discardableResult
+    private func saveUsingPanel(allowedTypes: [UTType], defaultExtension: String, markSaved: Bool) -> Bool {
         let panel = NSSavePanel()
         panel.allowedContentTypes = allowedTypes
         panel.nameFieldStringValue = defaultSaveName(withExtension: defaultExtension)
         panel.canSelectHiddenExtension = true
         panel.isExtensionHidden = false
-        guard panel.runModal() == .OK, let url = panel.url else { return }
+        guard panel.runModal() == .OK, let url = panel.url else { return false }
         do {
             try saveCurrentDocument(to: url, markSaved: markSaved)
+            return true
         } catch {
             PaintDialogs.showError(error)
+            return false
         }
     }
 
-    private func saveImageAs(fileExtension: String, type: UTType, markSaved: Bool) {
+    @discardableResult
+    private func saveImageAs(fileExtension: String, type: UTType, markSaved: Bool) -> Bool {
         saveUsingPanel(allowedTypes: [type], defaultExtension: fileExtension, markSaved: markSaved)
     }
 
@@ -695,5 +797,32 @@ final class PaintWindowController: NSWindowController {
 
     private func projectType() -> UTType {
         UTType(filenameExtension: ImageCodec.projectExtension) ?? .package
+    }
+
+    func confirmCloseIfNeeded() -> Bool {
+        guard paintDocument.isModified else { return true }
+
+        let alert = NSAlert()
+        alert.alertStyle = .warning
+        alert.messageText = "Do you want to save changes to \(paintDocument.fileURL?.lastPathComponent ?? "Untitled")?"
+        alert.informativeText = "Your changes will be lost if you don't save them."
+        alert.addButton(withTitle: "Save")
+        alert.addButton(withTitle: "Don't Save")
+        alert.addButton(withTitle: "Cancel")
+
+        switch alert.runModal() {
+        case .alertFirstButtonReturn:
+            return saveFileIfNeeded()
+        case .alertSecondButtonReturn:
+            return true
+        default:
+            return false
+        }
+    }
+}
+
+extension PaintWindowController: NSWindowDelegate {
+    func windowShouldClose(_ sender: NSWindow) -> Bool {
+        confirmCloseIfNeeded()
     }
 }

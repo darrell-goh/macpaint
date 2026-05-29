@@ -177,24 +177,35 @@ public struct CanvasModel: Equatable, Sendable {
         }
     }
 
-    public mutating func rotateRight() { transformLayers { $0.rotatedRight() } }
-    public mutating func rotateLeft() { transformLayers { $0.rotatedLeft() } }
-    public mutating func rotate180() { transformLayers { $0.rotated180() } }
-    public mutating func flipHorizontal() { transformLayers { $0.flippedHorizontal() } }
-    public mutating func flipVertical() { transformLayers { $0.flippedVertical() } }
+    public mutating func rotateRight() { transformSelectionOrLayers { $0.rotatedRight() } }
+    public mutating func rotateLeft() { transformSelectionOrLayers { $0.rotatedLeft() } }
+    public mutating func rotate180() { transformSelectionOrLayers { $0.rotated180() } }
+    public mutating func flipHorizontal() { transformSelectionOrLayers { $0.flippedHorizontal() } }
+    public mutating func flipVertical() { transformSelectionOrLayers { $0.flippedVertical() } }
 
     public mutating func drawLine(from start: CGPoint, to end: CGPoint) {
         commitFloatingSelection()
         let erasing = settings.tool == .eraser
         let color = erasing ? .clear : settings.primaryColor
-        activeLayer.buffer.drawLine(
-            from: start,
-            to: end,
-            color: color,
-            width: settings.activeStrokeWidth,
-            opacity: erasing ? 1 : settings.opacity,
-            erasing: erasing
-        )
+        if settings.tool == .brush {
+            activeLayer.buffer.drawBrushLine(
+                from: start,
+                to: end,
+                color: color,
+                width: settings.activeStrokeWidth,
+                kind: settings.brushKind,
+                opacity: settings.opacity
+            )
+        } else {
+            activeLayer.buffer.drawLine(
+                from: start,
+                to: end,
+                color: color,
+                width: settings.activeStrokeWidth,
+                opacity: erasing ? 1 : settings.opacity,
+                erasing: erasing
+            )
+        }
     }
 
     public mutating func drawShape(tool: PaintTool, from start: CGPoint, to end: CGPoint) {
@@ -301,6 +312,34 @@ public struct CanvasModel: Equatable, Sendable {
         for i in layers.indices {
             layers[i].buffer = transformed[i]
         }
+    }
+
+    private mutating func transformSelectionOrLayers(_ transform: (PixelBuffer) -> PixelBuffer) {
+        guard let selection else {
+            transformLayers(transform)
+            return
+        }
+
+        let source: PixelBuffer
+        if let floating = selection.floatingBuffer {
+            source = floating
+        } else {
+            source = maskedSelectionImage(from: activeLayer.buffer, selection: selection)
+            activeLayer.buffer.clear(rect: selection.bounds, mask: selection.mask)
+        }
+
+        let transformed = transform(source)
+        self.selection = SelectionModel(
+            mask: SelectionMask(bounds: CanvasRect(
+                x: selection.bounds.x,
+                y: selection.bounds.y,
+                width: transformed.width,
+                height: transformed.height
+            )),
+            floatingBuffer: transformed,
+            transparentSelection: selection.transparentSelection,
+            transparentColor: selection.transparentColor
+        )
     }
 
     private func maskedSelectionImage(from source: PixelBuffer, selection: SelectionModel) -> PixelBuffer {

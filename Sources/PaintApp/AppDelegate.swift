@@ -18,6 +18,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         true
     }
 
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        windowController?.confirmCloseIfNeeded() == false ? .terminateCancel : .terminateNow
+    }
+
     private func buildMenu() {
         let main = NSMenu()
         main.addItem(appMenu())

@@ -130,6 +130,22 @@ final class PaintCoreTests: XCTestCase {
         XCTAssertEqual(rotated.colorAt(x: 0, y: 1).r, 255)
     }
 
+    func testRotateSelectionCreatesFloatingSelectionWithoutResizingCanvas() {
+        var model = CanvasModel(width: 4, height: 3)
+        model.layers[0].buffer.setColor(.black, x: 1, y: 0)
+        model.layers[0].buffer.setColor(RGBAColor(r: 255, g: 0, b: 0), x: 2, y: 1)
+        model.select(rect: CanvasRect(x: 1, y: 0, width: 2, height: 2))
+
+        model.rotateRight()
+
+        XCTAssertEqual(model.width, 4)
+        XCTAssertEqual(model.height, 3)
+        XCTAssertEqual(model.layers[0].buffer.colorAt(x: 1, y: 0), .clear)
+        XCTAssertEqual(model.selection?.bounds, CanvasRect(x: 1, y: 0, width: 2, height: 2))
+        XCTAssertEqual(model.selection?.floatingBuffer?.colorAt(x: 1, y: 0), .black)
+        XCTAssertEqual(model.selection?.floatingBuffer?.colorAt(x: 0, y: 1).r, 255)
+    }
+
     func testFlipHorizontalAndVerticalMapPixels() {
         var buffer = PixelBuffer(width: 3, height: 2, fill: .clear)
         buffer.setColor(RGBAColor(r: 255, g: 0, b: 0), x: 0, y: 0)
@@ -169,6 +185,32 @@ final class PaintCoreTests: XCTestCase {
         XCTAssertGreaterThan(color.g, 120)
         XCTAssertGreaterThan(color.b, 120)
         XCTAssertEqual(color.a, 255)
+    }
+
+    func testBrushKindsProduceDistinctPixelResults() {
+        var plain = CanvasModel(width: 30, height: 12)
+        plain.settings.tool = .brush
+        plain.settings.brushKind = .brush
+        plain.settings.primaryColor = .black
+        plain.settings.strokeWidth = 3
+        plain.drawLine(from: CGPoint(x: 2, y: 6), to: CGPoint(x: 27, y: 6))
+
+        var marker = CanvasModel(width: 30, height: 12)
+        marker.settings.tool = .brush
+        marker.settings.brushKind = .marker
+        marker.settings.primaryColor = .black
+        marker.settings.strokeWidth = 3
+        marker.drawLine(from: CGPoint(x: 2, y: 6), to: CGPoint(x: 27, y: 6))
+
+        var airbrush = CanvasModel(width: 30, height: 12)
+        airbrush.settings.tool = .brush
+        airbrush.settings.brushKind = .airbrush
+        airbrush.settings.primaryColor = .black
+        airbrush.settings.strokeWidth = 3
+        airbrush.drawLine(from: CGPoint(x: 2, y: 6), to: CGPoint(x: 27, y: 6))
+
+        XCTAssertNotEqual(plain.layers[0].buffer.pixels, marker.layers[0].buffer.pixels)
+        XCTAssertNotEqual(plain.layers[0].buffer.pixels, airbrush.layers[0].buffer.pixels)
     }
 
     func testTransparentFloatingSelectionCompositesWithoutBackgroundColor() {
@@ -295,5 +337,21 @@ final class PaintCoreTests: XCTestCase {
 
         doc.redo()
         XCTAssertEqual(doc.model.layers[0].buffer.colorAt(x: 1, y: 1), .black)
+    }
+
+    func testDocumentModifiedStateClearsOnlyAfterSaveMarker() {
+        var doc = PaintDocument(model: CanvasModel(width: 2, height: 2))
+        XCTAssertFalse(doc.isModified)
+
+        doc.perform {
+            $0.layers[0].buffer.setColor(.black, x: 0, y: 0)
+        }
+        XCTAssertTrue(doc.isModified)
+
+        let url = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("close-warning.paintproj")
+        doc.markSaved(at: url)
+
+        XCTAssertFalse(doc.isModified)
+        XCTAssertEqual(doc.fileURL, url)
     }
 }
