@@ -1,0 +1,109 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag, for example v1.0.0"
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build-release:
+    name: Build and Publish DMG
+    runs-on: macos-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Resolve release tag
+        id: release
+        run: |
+          if [[ "${{ github.event_name }}" == "workflow_dispatch" ]]; then
+            tag="${{ inputs.tag }}"
+          else
+            tag="$GITHUB_REF_NAME"
+          fi
+
+          if [[ -z "$tag" ]]; then
+            echo "Release tag is required." >&2
+            exit 1
+          fi
+
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "dmg=dist/Paint-$tag.dmg" >> "$GITHUB_OUTPUT"
+          echo "checksum=dist/Paint-$tag.dmg.sha256" >> "$GITHUB_OUTPUT"
+
+      - name: Show toolchain
+        run: |
+          sw_vers
+          xcodebuild -version
+          swift --version
+
+      - name: Run tests
+        run: |
+          SWIFT_MODULE_CACHE_PATH=build/ModuleCache \
+          CLANG_MODULE_CACHE_PATH=build/ModuleCache \
+          swift test \
+            --disable-sandbox \
+            --scratch-path build/spm-test \
+            --cache-path build/spm-cache
+
+      - name: Build app bundle
+        run: ./build.sh
+
+      - name: Validate app bundle
+        run: |
+          test -d dist/Paint.app
+          plutil -lint dist/Paint.app/Contents/Info.plist
+          file dist/Paint.app/Contents/MacOS/Paint
+          file dist/Paint.app/Contents/Resources/AppIcon.icns
+
+      - name: Package DMG
+        run: VERSION="${{ steps.release.outputs.tag }}" ./scripts/package_dmg.sh
+
+      - name: Validate DMG
+        run: |
+          test -f "${{ steps.release.outputs.dmg }}"
+          test -f "${{ steps.release.outputs.checksum }}"
+          hdiutil verify "${{ steps.release.outputs.dmg }}"
+          shasum -a 256 -c "${{ steps.release.outputs.checksum }}"
+
+      - name: Upload release workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Paint-${{ steps.release.outputs.tag }}
+          if-no-files-found: error
+          path: |
+            ${{ steps.release.outputs.dmg }}
+            ${{ steps.release.outputs.checksum }}
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.release.outputs.tag }}
+          DMG: ${{ steps.release.outputs.dmg }}
+          CHECKSUM: ${{ steps.release.outputs.checksum }}
+        run: |
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$DMG" "$CHECKSUM" --clobber
+          else
+            gh release create "$TAG" "$DMG" "$CHECKSUM" \
+              --title "Paint $TAG" \
+              --target "$GITHUB_SHA" \
+              --generate-notes
+          fi

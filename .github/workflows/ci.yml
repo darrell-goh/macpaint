@@ -1,0 +1,63 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test-build-package:
+    name: Test, Build, Package
+    runs-on: macos-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Show toolchain
+        run: |
+          sw_vers
+          xcodebuild -version
+          swift --version
+
+      - name: Run tests
+        run: |
+          SWIFT_MODULE_CACHE_PATH=build/ModuleCache \
+          CLANG_MODULE_CACHE_PATH=build/ModuleCache \
+          swift test \
+            --disable-sandbox \
+            --scratch-path build/spm-test \
+            --cache-path build/spm-cache
+
+      - name: Build app bundle
+        run: ./build.sh
+
+      - name: Validate app bundle
+        run: |
+          test -d dist/Paint.app
+          plutil -lint dist/Paint.app/Contents/Info.plist
+          file dist/Paint.app/Contents/MacOS/Paint
+          file dist/Paint.app/Contents/Resources/AppIcon.icns
+
+      - name: Package DMG
+        run: VERSION="ci-${GITHUB_SHA::12}" ./scripts/package_dmg.sh
+
+      - name: Upload build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: Paint-ci-${{ github.sha }}
+          if-no-files-found: error
+          path: |
+            dist/Paint.app
+            dist/Paint-ci-*.dmg
+            dist/Paint-ci-*.dmg.sha256
