@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256" role="img" aria-labelledby="title desc">
+  <title id="title">Paint for macOS logo</title>
+  <desc id="desc">Original rounded app icon with a painter palette and brush.</desc>
+  <defs>
+    <filter id="shadow" x="-20%" y="-20%" width="140%" height="140%">
+      <feDropShadow dx="0" dy="8" stdDeviation="10" flood-color="#102030" flood-opacity="0.22"/>
+    </filter>
+  </defs>
+  <rect x="18" y="18" width="220" height="220" rx="46" fill="#f0f7ff" stroke="#173047" stroke-width="5" filter="url(#shadow)"/>
+  <ellipse cx="122" cy="124" rx="75" ry="68" fill="#fbd262" stroke="#242b32" stroke-width="5"/>
+  <circle cx="145" cy="129" r="19" fill="#f0f7ff"/>
+  <circle cx="91" cy="91" r="13" fill="#ff453a"/>
+  <circle cx="124" cy="76" r="13" fill="#0a84ff"/>
+  <circle cx="164" cy="91" r="13" fill="#30d158"/>
+  <circle cx="89" cy="139" r="13" fill="#bf5af2"/>
+  <path d="M160 169 L213 116 L226 129 L174 182 Z" fill="#1f333f"/>
+  <path d="M146 185 C151 158 163 166 174 182 L160 196 C154 203 141 201 146 185 Z" fill="#ff6a3a"/>
+</svg>

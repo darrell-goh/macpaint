@@ -3,6 +3,8 @@
 ## Unreleased
 
 - Expanded production documentation and maintenance runbooks.
+- Split the public consumer README from contributor/developer documentation.
+- Added MIT license and public logo asset.
 - Added Makefile targets for test, build, package, and verification.
 - Hardened icon generation so it does not depend on the caller's working directory.
 - Updated bundle metadata to a production reverse-DNS identifier and full semantic version string.

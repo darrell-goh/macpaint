@@ -1,5 +1,7 @@
 # Contributing
 
+Start with the [Developer Guide](docs/DEVELOPMENT.md) for setup, commands, build outputs, and CI/CD details.
+
 ## Development Rules
 
 - Keep `PaintCore` behavior testable without launching AppKit.

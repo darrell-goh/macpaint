@@ -1,157 +1,100 @@
+<p align="center">
+  <img src="docs/assets/logo.svg" width="128" height="128" alt="Paint for macOS logo">
+</p>
+
 # Paint for macOS
 
-[![CI](https://github.com/darrell-goh/macpaint/actions/workflows/ci.yml/badge.svg)](https://github.com/darrell-goh/macpaint/actions/workflows/ci.yml)
-[![Release](https://github.com/darrell-goh/macpaint/actions/workflows/release.yml/badge.svg)](https://github.com/darrell-goh/macpaint/actions/workflows/release.yml)
+Paint is a simple native drawing app for macOS. It brings the familiar local Paint-style workflow to the Mac: open an image, draw, fill, select, crop, resize, add text, use shapes, work with layers, and save or export common image formats.
 
-Paint is a native AppKit macOS desktop app inspired by the local editing workflow of Windows Paint. It is built as a small Swift Package with a production `.app` bundle, local project files, image import/export, automated tests, CI, and release DMG packaging.
+Paint is local-first and does not use online services or AI features.
 
-This project does not use Microsoft artwork, icons, formats, services, or AI features. It is not affiliated with Microsoft.
+This project is not affiliated with Microsoft. It does not use Microsoft artwork, icons, services, or private file formats.
 
-## Current Release
+## Download
 
-Latest release: [v1.0.0](https://github.com/darrell-goh/macpaint/releases/tag/v1.0.0)
+Download the latest release:
 
-Release assets:
+[Paint v1.0.0](https://github.com/darrell-goh/macpaint/releases/tag/v1.0.0)
 
-- `Paint-v1.0.0.dmg`
-- `Paint-v1.0.0.dmg.sha256`
+Choose:
 
-Verify a downloaded release:
+- `Paint-v1.0.0.dmg` - the Mac app installer image
+- `Paint-v1.0.0.dmg.sha256` - optional checksum file
 
-```sh
-cd ~/Downloads
-hdiutil verify Paint-v1.0.0.dmg
-shasum -a 256 -c Paint-v1.0.0.dmg.sha256
-```
+## Install
 
-Install by mounting the DMG and dragging `Paint.app` into `Applications`.
+1. Download `Paint-v1.0.0.dmg`.
+2. Double-click the DMG file.
+3. Drag `Paint.app` into `Applications`.
+4. Open Paint from Applications, Launchpad, Spotlight, or Finder.
 
-## Feature Scope
-
-Implemented local editing areas include:
-
-- New, open, save, save as, export, page setup, print, and unsaved-change prompts.
-- PNG, JPEG, BMP, GIF, TIFF import/export through macOS image codecs.
-- `.paintproj` package projects with manifest metadata and per-layer PNGs.
-- Top-left-origin canvas engine using RGBA pixel buffers.
-- Pencil, brush, eraser, fill, color picker, text, magnifier, shapes, selection, copy, cut, paste, crop, resize, skew, rotate, flip, zoom, rulers, gridlines, and layers.
-- Original generated macOS app icon and toolbar icons using system symbols.
-- Automated unit tests for coordinate orientation, drawing, fill, selection, transforms, project files, export, alpha behavior, and undo/redo.
-
-See [docs/FEATURES.md](docs/FEATURES.md) for the detailed feature matrix and known limitations.
+If macOS blocks the app because it was downloaded from the internet, Control-click `Paint.app`, choose `Open`, then confirm. Current releases are ad-hoc signed but not notarized.
 
 ## Requirements
 
-- macOS 12.0 or newer for running the app.
-- macOS with Xcode command line tools for development.
-- Swift Package Manager through Xcode's toolchain.
-- `hdiutil`, `codesign`, `plutil`, and `shasum` for local packaging verification.
-- GitHub CLI (`gh`) only when inspecting or publishing GitHub releases from a local machine.
+- macOS 12.0 or newer
+- Apple Silicon Mac for the current release build
 
-The default local build uses ad-hoc code signing. For public production distribution outside this repo's GitHub releases, use a Developer ID certificate and notarization. See [docs/RELEASE.md](docs/RELEASE.md).
+## What You Can Do
 
-## Quick Start
+- Create a new canvas or open an existing image.
+- Draw with pencil, brush, eraser, fill, color picker, text, magnifier, and shape tools.
+- Use rectangles, rounded rectangles, ovals, polygons, triangles, arrows, stars, callouts, hearts, and lightning shapes.
+- Select, cut, copy, paste, move, resize, delete, and crop selections.
+- Work with layers: add, duplicate, delete, rename, reorder, hide/show, and merge down.
+- Resize, skew, rotate, flip, crop, and adjust image properties.
+- Zoom, fit to window, show rulers, and show gridlines.
+- Save Paint project files or export regular image files.
 
-```sh
-git clone https://github.com/darrell-goh/macpaint.git
-cd macpaint
-make test
-make build
-open dist/Paint.app
-```
+## Supported Files
 
-Install the local build:
+Paint can open and export:
 
-```sh
-ditto dist/Paint.app ~/Applications/Paint.app
-open ~/Applications/Paint.app
-```
+- PNG
+- JPEG/JPG
+- BMP
+- GIF
+- TIFF/TIF
 
-## Developer Commands
+Paint projects save as `.paintproj` packages. These preserve layers and canvas metadata for later editing. `.paintproj` is Paint for macOS's own project format and is not Microsoft `.paint` compatibility.
 
-The Makefile wraps the same cache-safe commands used by CI.
+## Verify A Download
 
-```sh
-make test
-make build
-make verify-app
-VERSION=local make package
-DMG_PATH=dist/Paint-local.dmg make verify-dmg
-make clean
-```
+Verification is optional, but useful if you want to confirm the DMG matches the published release.
 
-Equivalent raw test command:
+After downloading both files to the same folder:
 
 ```sh
-SWIFT_MODULE_CACHE_PATH=build/ModuleCache \
-CLANG_MODULE_CACHE_PATH=build/ModuleCache \
-swift test \
-  --disable-sandbox \
-  --scratch-path build/spm-test \
-  --cache-path build/spm-cache
+shasum -a 256 -c Paint-v1.0.0.dmg.sha256
 ```
 
-## Build Outputs
-
-Generated artifacts are intentionally ignored by Git.
-
-- `build/` - SwiftPM scratch space, module cache, DMG staging.
-- `dist/Paint.app` - built app bundle.
-- `dist/Paint-<version>.dmg` - packaged installer image.
-- `dist/Paint-<version>.dmg.sha256` - portable checksum file.
-- `Resources/AppIcon.iconset/` - generated intermediate icon PNGs.
-
-The tracked icon is `Resources/AppIcon.icns`; it is regenerated by `build.sh` from `scripts/generate_icon.swift`.
-
-## Project Layout
+Expected result:
 
 ```text
-Sources/PaintCore/      Canvas model, pixel buffers, codecs, project files, tools, history.
-Sources/PaintApp/       AppKit window, menus, toolbar, dialogs, canvas view.
-Tests/PaintCoreTests/   Unit and pixel-oriented model tests.
-Resources/              Tracked app icon.
-scripts/                Icon generation and DMG packaging.
-src/Info.plist          Bundle metadata copied into Paint.app.
-.github/workflows/      CI and release automation.
-docs/                   Architecture, feature scope, QA, and release runbooks.
+Paint-v1.0.0.dmg: OK
 ```
 
-## CI/CD
+The v1.0.0 DMG SHA-256 is:
 
-`CI` runs on pushes, pull requests, and manual dispatch:
+```text
+9637bdbf0b926d4b5405e027ed81843d3ad0e294eae76e344d7bc8b018036b21
+```
 
-1. Show macOS, Xcode, and Swift toolchain versions.
-2. Run Swift tests.
-3. Build `dist/Paint.app`.
-4. Validate bundle metadata, binary, and icon.
-5. Package and verify a CI DMG.
-6. Upload CI artifacts.
+## Privacy
 
-`Release` runs on `v*` tags or manual dispatch:
+Paint is a local desktop app. It has no network feature surface and does not send your images or project files anywhere.
 
-1. Run the same tests and app validation.
-2. Package `Paint-<tag>.dmg`.
-3. Verify the DMG and SHA-256 checksum.
-4. Publish or replace assets on the GitHub Release.
+## Developers
 
-See [docs/RELEASE.md](docs/RELEASE.md) for the release checklist.
+Development documentation lives outside the consumer README:
 
-## Documentation
-
-- [CONTEXT.md](CONTEXT.md) - project vocabulary and invariants.
-- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) - modules, seams, and data flow.
-- [docs/FEATURES.md](docs/FEATURES.md) - implemented features and limitations.
-- [docs/QA.md](docs/QA.md) - automated and manual QA plan.
-- [docs/RELEASE.md](docs/RELEASE.md) - production packaging and release process.
-- [CONTRIBUTING.md](CONTRIBUTING.md) - contribution expectations.
-
-## Production Notes
-
-- The app is local-first. It has no network feature surface.
-- The project format is `.paintproj`, not Microsoft `.paint` compatibility.
-- Release assets are reproducible through the checked-in workflows, but DMGs are not notarized by default.
-- All artwork is generated locally or uses Apple system symbols. Do not add Microsoft-owned assets.
+- [Developer Guide](docs/DEVELOPMENT.md)
+- [Architecture](docs/ARCHITECTURE.md)
+- [Feature Matrix](docs/FEATURES.md)
+- [QA Plan](docs/QA.md)
+- [Release Runbook](docs/RELEASE.md)
+- [Contributing](CONTRIBUTING.md)
 
 ## License
 
-No license file is currently declared. Add one before broad external contribution or redistribution.
+Paint is available under the [MIT License](LICENSE).
