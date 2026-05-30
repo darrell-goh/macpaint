@@ -1,7 +1,8 @@
 import AppKit
 import Foundation
 
-let root = URL(fileURLWithPath: FileManager.default.currentDirectoryPath)
+let scriptURL = URL(fileURLWithPath: CommandLine.arguments[0]).standardizedFileURL
+let root = scriptURL.deletingLastPathComponent().deletingLastPathComponent()
 let iconset = root.appendingPathComponent("Resources/AppIcon.iconset", isDirectory: true)
 try? FileManager.default.removeItem(at: iconset)
 try FileManager.default.createDirectory(at: iconset, withIntermediateDirectories: true)

@@ -58,33 +58,22 @@ jobs:
           swift --version
 
       - name: Run tests
-        run: |
-          SWIFT_MODULE_CACHE_PATH=build/ModuleCache \
-          CLANG_MODULE_CACHE_PATH=build/ModuleCache \
-          swift test \
-            --disable-sandbox \
-            --scratch-path build/spm-test \
-            --cache-path build/spm-cache
+        run: make test
 
       - name: Build app bundle
-        run: ./build.sh
+        run: make build
 
       - name: Validate app bundle
-        run: |
-          test -d dist/Paint.app
-          plutil -lint dist/Paint.app/Contents/Info.plist
-          file dist/Paint.app/Contents/MacOS/Paint
-          file dist/Paint.app/Contents/Resources/AppIcon.icns
+        run: make verify-app
 
       - name: Package DMG
-        run: VERSION="${{ steps.release.outputs.tag }}" ./scripts/package_dmg.sh
+        run: make package VERSION="${{ steps.release.outputs.tag }}"
 
       - name: Validate DMG
         run: |
           test -f "${{ steps.release.outputs.dmg }}"
           test -f "${{ steps.release.outputs.checksum }}"
-          hdiutil verify "${{ steps.release.outputs.dmg }}"
-          (cd dist && shasum -a 256 -c "$(basename "${{ steps.release.outputs.checksum }}")")
+          make verify-dmg DMG_PATH="${{ steps.release.outputs.dmg }}"
 
       - name: Upload release workflow artifact
         uses: actions/upload-artifact@v4

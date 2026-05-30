@@ -1,0 +1,16 @@
+# Changelog
+
+## Unreleased
+
+- Expanded production documentation and maintenance runbooks.
+- Added Makefile targets for test, build, package, and verification.
+- Hardened icon generation so it does not depend on the caller's working directory.
+- Updated bundle metadata to a production reverse-DNS identifier and full semantic version string.
+
+## v1.0.0
+
+- Released native macOS Paint app with local Windows Paint-style editing workflow.
+- Added AppKit app bundle, icon, menus, toolbar, canvas, layers panel, dialogs, and status bar.
+- Added pixel engine with top-left coordinate system, layers, selections, fill, drawing tools, shapes, transforms, image import/export, project files, and undo/redo.
+- Added CI and release workflows that build, validate, package, checksum, and publish DMGs.
+- Verified public release DMG and checksum after download.

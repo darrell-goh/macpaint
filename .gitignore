@@ -4,6 +4,10 @@
 build/
 dist/
 Resources/AppIcon.iconset/
+.vscode/
+.idea/
+DerivedData/
 *.xcuserdata/
 *.xcuserstate
+*.log
 *.swp

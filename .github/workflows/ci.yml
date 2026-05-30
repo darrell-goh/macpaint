@@ -34,33 +34,21 @@ jobs:
           swift --version
 
       - name: Run tests
-        run: |
-          SWIFT_MODULE_CACHE_PATH=build/ModuleCache \
-          CLANG_MODULE_CACHE_PATH=build/ModuleCache \
-          swift test \
-            --disable-sandbox \
-            --scratch-path build/spm-test \
-            --cache-path build/spm-cache
+        run: make test
 
       - name: Build app bundle
-        run: ./build.sh
+        run: make build
 
       - name: Validate app bundle
-        run: |
-          test -d dist/Paint.app
-          plutil -lint dist/Paint.app/Contents/Info.plist
-          file dist/Paint.app/Contents/MacOS/Paint
-          file dist/Paint.app/Contents/Resources/AppIcon.icns
+        run: make verify-app
 
       - name: Package DMG
-        run: VERSION="ci-${GITHUB_SHA::12}" ./scripts/package_dmg.sh
+        run: make package VERSION="ci-${GITHUB_SHA::12}"
 
       - name: Validate DMG
         run: |
           dmg_path="$(ls dist/Paint-ci-*.dmg)"
-          checksum_path="$dmg_path.sha256"
-          hdiutil verify "$dmg_path"
-          (cd dist && shasum -a 256 -c "$(basename "$checksum_path")")
+          make verify-dmg DMG_PATH="$dmg_path"
 
       - name: Upload build artifacts
         uses: actions/upload-artifact@v4
