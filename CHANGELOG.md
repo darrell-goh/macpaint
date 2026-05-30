@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Hardened GitHub Actions by pinning official actions to immutable commits, disabling persisted checkout credentials, validating release tags, and adding Dependabot coverage for workflow updates.
+- Hardened GitHub Actions by pinning official Node 24-compatible actions to immutable commits, disabling persisted checkout credentials, validating release tags, and adding Dependabot coverage for workflow updates.
 - Removed the static release checksum from the README so rebuilt release assets cannot leave stale consumer documentation.
 - Expanded production documentation and maintenance runbooks.
 - Split the public consumer README from contributor/developer documentation.
