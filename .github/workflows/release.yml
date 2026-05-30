@@ -55,8 +55,10 @@ jobs:
             echo "Release tag must look like v1.2.3." >&2
             exit 1
           fi
+          commit="$(git rev-list -n 1 "$tag")"
 
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "commit=$commit" >> "$GITHUB_OUTPUT"
           echo "dmg=dist/Paint-$tag.dmg" >> "$GITHUB_OUTPUT"
           echo "checksum=dist/Paint-$tag.dmg.sha256" >> "$GITHUB_OUTPUT"
 
@@ -103,14 +105,14 @@ jobs:
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release edit "$TAG" \
               --title "Paint $TAG" \
-              --target "$GITHUB_SHA" \
+              --target "${{ steps.release.outputs.commit }}" \
               --latest \
               --verify-tag
             gh release upload "$TAG" "$DMG" "$CHECKSUM" --clobber
           else
             gh release create "$TAG" "$DMG" "$CHECKSUM" \
               --title "Paint $TAG" \
-              --target "$GITHUB_SHA" \
+              --target "${{ steps.release.outputs.commit }}" \
               --latest \
               --verify-tag \
               --generate-notes
