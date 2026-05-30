@@ -17,6 +17,10 @@ permissions:
 env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
 
+defaults:
+  run:
+    shell: bash --noprofile --norc -euo pipefail {0}
+
 concurrency:
   group: release-${{ github.ref }}
   cancel-in-progress: false
@@ -29,9 +33,10 @@ jobs:
 
     steps:
       - name: Check out repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
         with:
           fetch-depth: 0
+          persist-credentials: false
 
       - name: Resolve release tag
         id: release
@@ -44,6 +49,10 @@ jobs:
 
           if [[ -z "$tag" ]]; then
             echo "Release tag is required." >&2
+            exit 1
+          fi
+          if [[ ! "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+([.-][0-9A-Za-z.-]+)?$ ]]; then
+            echo "Release tag must look like v1.2.3." >&2
             exit 1
           fi
 
@@ -76,7 +85,7 @@ jobs:
           make verify-dmg DMG_PATH="${{ steps.release.outputs.dmg }}"
 
       - name: Upload release workflow artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: Paint-${{ steps.release.outputs.tag }}
           if-no-files-found: error
@@ -92,10 +101,17 @@ jobs:
           CHECKSUM: ${{ steps.release.outputs.checksum }}
         run: |
           if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release edit "$TAG" \
+              --title "Paint $TAG" \
+              --target "$GITHUB_SHA" \
+              --latest \
+              --verify-tag
             gh release upload "$TAG" "$DMG" "$CHECKSUM" --clobber
           else
             gh release create "$TAG" "$DMG" "$CHECKSUM" \
               --title "Paint $TAG" \
               --target "$GITHUB_SHA" \
+              --latest \
+              --verify-tag \
               --generate-notes
           fi

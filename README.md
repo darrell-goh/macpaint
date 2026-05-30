@@ -74,12 +74,6 @@ Expected result:
 Paint-v1.0.0.dmg: OK
 ```
 
-The v1.0.0 DMG SHA-256 is:
-
-```text
-9637bdbf0b926d4b5405e027ed81843d3ad0e294eae76e344d7bc8b018036b21
-```
-
 ## Privacy
 
 Paint is a local desktop app. It has no network feature surface and does not send your images or project files anywhere.
